@@ -30,12 +30,15 @@ final class DuplicateFileViewModel: ObservableObject {
     @Published var scanStage: DuplicateScanStage = .walking
     @Published var currentScanPath = ""
     @Published var scannedFiles = 0
+    @Published private(set) var wasCancelled = false
     @Published var groups: [DuplicateGroup] = []
     @Published var isTrashing = false
     @Published var bannerMessage: String?
     @Published var bannerKind: StatusBannerKind = .success
 
     private var scanTask: Task<Void, Never>?
+    /// Minimum size the current `groups` were collected (or last narrowed) with.
+    private var listedMinSize: DuplicateMinSize?
 
     var selectedCount: Int {
         groups.reduce(0) { $0 + $1.selectedCount }
@@ -47,10 +50,6 @@ final class DuplicateFileViewModel: ObservableObject {
 
     var totalReclaimableBytes: UInt64 {
         groups.reduce(0) { $0 &+ $1.reclaimableBytes }
-    }
-
-    var fullySelectedGroupCount: Int {
-        groups.filter { !$0.files.isEmpty && $0.files.allSatisfy(\.isSelected) }.count
     }
 
     var scanScopeLabel: String {
@@ -83,12 +82,15 @@ final class DuplicateFileViewModel: ObservableObject {
         scanStage = .walking
         currentScanPath = "正在扫描重复文件..."
         scannedFiles = 0
+        wasCancelled = false
         groups = []
+        listedMinSize = nil
         bannerMessage = nil
 
+        let scanMinSize = minSize
         let roots = customRootPath.map { [$0] }
         let scanner = DuplicateFileScanner(
-            minSizeBytes: minSize.rawValue,
+            minSizeBytes: scanMinSize.rawValue,
             scanRoots: roots,
             keepStrategy: keepStrategy
         )
@@ -101,18 +103,29 @@ final class DuplicateFileViewModel: ObservableObject {
                 self.scannedFiles = progress.scannedFiles
                 if progress.isFinished {
                     self.groups = progress.groups
+                    self.listedMinSize = scanMinSize
                     self.isScanning = false
                 }
-            }
-            if Task.isCancelled {
-                self.isScanning = false
             }
         }
     }
 
     func cancelScan() {
+        guard isScanning else { return }
         scanTask?.cancel()
         isScanning = false
+        wasCancelled = true
+    }
+
+    /// Raising the minimum size narrows the current groups and keeps the selection; lowering
+    /// it needs files the last scan skipped, so it scans again.
+    func minSizeChanged() {
+        if !isScanning, let listed = listedMinSize, minSize.rawValue >= listed.rawValue {
+            groups.removeAll { $0.fileSizeBytes < minSize.rawValue }
+            listedMinSize = minSize
+        } else {
+            startScan()
+        }
     }
 
     func applyStrategy(_ strategy: DuplicateKeepStrategy) {
@@ -126,7 +139,22 @@ final class DuplicateFileViewModel: ObservableObject {
         guard let gIdx = groups.firstIndex(where: { $0.id == groupID }),
               let fIdx = groups[gIdx].files.firstIndex(where: { $0.id == fileID })
         else { return }
+        if isLastKept(groupID: groupID, fileID: fileID) {
+            bannerKind = .warning
+            bannerMessage = "每组重复文件至少要保留一份，请先取消勾选另一份副本再选择这一份。"
+            return
+        }
         groups[gIdx].files[fIdx].isSelected.toggle()
+    }
+
+    /// True when `fileID` is the only unselected copy left in its group, so selecting it would
+    /// move every copy to the Trash.
+    func isLastKept(groupID: String, fileID: String) -> Bool {
+        guard let group = groups.first(where: { $0.id == groupID }),
+              let file = group.files.first(where: { $0.id == fileID }),
+              !file.isSelected
+        else { return false }
+        return group.files.filter { !$0.isSelected }.count <= 1
     }
 
     func deselectAll() {
@@ -138,7 +166,10 @@ final class DuplicateFileViewModel: ObservableObject {
     }
 
     func trashSelectedFiles() {
-        let selected = groups.flatMap { $0.files.filter(\.isSelected) }
+        // Never trash a whole group, even if a selection slipped past `toggleFileSelection`.
+        let selected = groups
+            .filter { $0.files.contains { !$0.isSelected } }
+            .flatMap { $0.files.filter(\.isSelected) }
         guard !selected.isEmpty, !isTrashing else { return }
         isTrashing = true
         Task.detached(priority: .userInitiated) {
@@ -195,6 +226,8 @@ struct DuplicateFileView: View {
 
             if viewModel.isScanning {
                 scanningView
+            } else if viewModel.wasCancelled {
+                ScanCancelledView(onRescan: { viewModel.startScan() })
             } else {
                 toolbarRow
                 Divider().opacity(0.45)
@@ -204,11 +237,10 @@ struct DuplicateFileView: View {
             }
         }
         .onAppear {
-            if viewModel.groups.isEmpty && !viewModel.isScanning {
+            if viewModel.groups.isEmpty && !viewModel.isScanning && !viewModel.wasCancelled {
                 viewModel.startScan()
             }
         }
-        .onDisappear { viewModel.cancelScan() }
         .confirmationDialog(
             "确认将 \(viewModel.selectedCount) 个重复副本移至废纸篓？",
             isPresented: $showTrashConfirm,
@@ -219,11 +251,7 @@ struct DuplicateFileView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            if viewModel.fullySelectedGroupCount > 0 {
-                Text("⚠️ 注意：有 \(viewModel.fullySelectedGroupCount) 组重复文件的所有副本均已勾选，确认后这些组将不保留任何本地副本！预计释放 \(ByteFormatter.formatBytes(viewModel.selectedBytes))（可在废纸篓中恢复）。")
-            } else {
-                Text("预计释放 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。每组保留的文件不受影响，删除项可在废纸篓中恢复。")
-            }
+            Text("预计释放 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。每组至少保留一份，移除的副本可在废纸篓中恢复。")
         }
     }
 
@@ -231,10 +259,7 @@ struct DuplicateFileView: View {
         ModuleHeaderView(
             title: "重复文件清理",
             subtitle: "体积筛选 → 首尾抽样 → SHA-256 全量校验，100% 精准去重",
-            onBack: {
-                viewModel.cancelScan()
-                onBack()
-            }
+            onBack: onBack
         ) {
             Button {
                 viewModel.pickCustomFolder()
@@ -313,7 +338,7 @@ struct DuplicateFileView: View {
                 .labelsHidden()
                 .frame(width: 96)
                 .onChange(of: viewModel.minSize) { _ in
-                    viewModel.startScan()
+                    viewModel.minSizeChanged()
                 }
             }
 
@@ -376,19 +401,15 @@ struct DuplicateFileView: View {
     }
 
     private func duplicateGroupCard(_ group: DuplicateGroup) -> some View {
-        let allSelected = !group.files.isEmpty && group.files.allSatisfy(\.isSelected)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "doc.on.doc.fill")
                     .font(.system(size: 12))
-                    .foregroundColor(allSelected ? .red : .cyan)
+                    .foregroundColor(.cyan)
                 Text(group.displayName)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                 ApplePillBadge(text: "\(group.files.count) 份", tint: .cyan)
-                if allSelected {
-                    ApplePillBadge(text: "将删除全部副本", tint: .red)
-                }
                 Spacer()
                 Text("单份 \(ByteFormatter.formatBytes(group.fileSizeBytes)) · 可省 \(ByteFormatter.formatBytes(group.reclaimableBytes))")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
@@ -397,7 +418,7 @@ struct DuplicateFileView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
-            .background(allSelected ? Color.red.opacity(0.08) : Color.primary.opacity(0.03))
+            .background(Color.primary.opacity(0.03))
 
             Divider().opacity(0.45)
 
@@ -405,14 +426,9 @@ struct DuplicateFileView: View {
                 ForEach(group.files) { file in
                     let isHovered = hoveredFileID == file.id
                     HStack(spacing: 10) {
-                        Button {
+                        RemovalCheckbox(isSelected: file.isSelected) {
                             viewModel.toggleFileSelection(groupID: group.id, fileID: file.id)
-                        } label: {
-                            Image(systemName: file.isSelected ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 15))
-                                .foregroundColor(file.isSelected ? .red : .secondary.opacity(0.5))
                         }
-                        .buttonStyle(.plain)
 
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
@@ -469,7 +485,7 @@ struct DuplicateFileView: View {
                     .padding(.vertical, 7)
                     .background(
                         file.isSelected
-                            ? Color.red.opacity(isHovered ? 0.08 : 0.04)
+                            ? Color.accentColor.opacity(isHovered ? 0.12 : 0.08)
                             : (isHovered ? Color.primary.opacity(0.04) : Color.clear)
                     )
                     .contentShape(Rectangle())
@@ -497,10 +513,7 @@ struct DuplicateFileView: View {
                 .fill(Color(nsColor: .controlBackgroundColor).opacity(0.75))
                 .overlay(
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(
-                            allSelected ? Color.red.opacity(0.45) : Color.primary.opacity(0.08),
-                            lineWidth: allSelected ? 1.2 : 0.8
-                        )
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.8)
                 )
         )
         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -521,10 +534,6 @@ struct DuplicateFileView: View {
             .font(.system(size: 12, weight: .medium))
             .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
             .disabled(viewModel.groups.isEmpty || viewModel.isTrashing)
-
-            if viewModel.fullySelectedGroupCount > 0 {
-                ApplePillBadge(text: "含 \(viewModel.fullySelectedGroupCount) 组全删风险", tint: .red)
-            }
 
             Spacer()
 

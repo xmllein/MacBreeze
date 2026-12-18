@@ -11,6 +11,7 @@ final class SpaceAnalyzerViewModel: ObservableObject {
     @Published var scannedFiles: Int = 0
     @Published var scannedBytes: UInt64 = 0
     @Published var rootNode: SpaceNode?
+    @Published private(set) var wasCancelled = false
     @Published var navigationStack: [SpaceNode] = []
     @Published var isTrashing = false
     @Published var bannerMessage: String?
@@ -34,6 +35,7 @@ final class SpaceAnalyzerViewModel: ObservableObject {
         scannedBytes = 0
         rootNode = nil
         navigationStack = []
+        wasCancelled = false
         bannerMessage = nil
 
         let target = rootPath
@@ -49,15 +51,14 @@ final class SpaceAnalyzerViewModel: ObservableObject {
                     self.isScanning = false
                 }
             }
-            if Task.isCancelled {
-                self.isScanning = false
-            }
         }
     }
 
     func cancelScan() {
+        guard isScanning else { return }
         scanTask?.cancel()
         isScanning = false
+        wasCancelled = true
     }
 
     func drillInto(_ node: SpaceNode) {
@@ -175,6 +176,8 @@ struct SpaceAnalyzerView: View {
                 scanningView
             } else if let current = viewModel.currentNode {
                 analyzerContent(current)
+            } else if viewModel.wasCancelled {
+                ScanCancelledView(onRescan: { viewModel.startScan() })
             } else {
                 Spacer()
                 ProgressView()
@@ -182,11 +185,10 @@ struct SpaceAnalyzerView: View {
             }
         }
         .onAppear {
-            if viewModel.rootNode == nil && !viewModel.isScanning {
+            if viewModel.rootNode == nil && !viewModel.isScanning && !viewModel.wasCancelled {
                 viewModel.startScan()
             }
         }
-        .onDisappear { viewModel.cancelScan() }
         .confirmationDialog(
             "确认将「\(pendingTrashNode?.name ?? "")」移至废纸篓？",
             isPresented: Binding(
@@ -214,10 +216,7 @@ struct SpaceAnalyzerView: View {
         return ModuleHeaderView(
             title: "磁盘空间分析",
             subtitle: "快速透视目录占用分布，逐层定位空间大户",
-            onBack: {
-                viewModel.cancelScan()
-                onBack()
-            }
+            onBack: onBack
         ) {
             quickDirChip("主目录", path: home)
             quickDirChip("下载", path: home + "/Downloads")

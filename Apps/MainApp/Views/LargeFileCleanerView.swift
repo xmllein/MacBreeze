@@ -31,12 +31,16 @@ final class LargeFileCleanerViewModel: ObservableObject {
     @Published var isScanning = false
     @Published var currentScanPath = ""
     @Published var scannedFiles = 0
+    @Published var foundCount = 0
+    @Published private(set) var wasCancelled = false
     @Published var items: [LargeFileItem] = []
     @Published var isTrashing = false
     @Published var bannerMessage: String?
     @Published var bannerKind: StatusBannerKind = .success
 
     private var scanTask: Task<Void, Never>?
+    /// Threshold the current `items` were collected (or last narrowed) with.
+    private var listedThreshold: LargeFileThreshold?
 
     var filteredItems: [LargeFileItem] {
         let base = selectedCategory.map { cat in items.filter { $0.category == cat } } ?? items
@@ -63,29 +67,45 @@ final class LargeFileCleanerViewModel: ObservableObject {
         isScanning = true
         currentScanPath = "正在扫描用户文件夹..."
         scannedFiles = 0
+        foundCount = 0
+        wasCancelled = false
         items = []
+        listedThreshold = nil
         bannerMessage = nil
 
-        let scanner = LargeFileScanner(minSizeBytes: threshold.rawValue)
+        let scanThreshold = threshold
+        let scanner = LargeFileScanner(minSizeBytes: scanThreshold.rawValue)
         scanTask = Task {
             for await progress in scanner.scan() {
                 if Task.isCancelled { break }
                 self.currentScanPath = progress.currentPath
                 self.scannedFiles = progress.scannedFiles
+                self.foundCount = progress.matchedCount
                 if progress.isFinished {
                     self.items = progress.items
+                    self.listedThreshold = scanThreshold
                     self.isScanning = false
                 }
-            }
-            if Task.isCancelled {
-                self.isScanning = false
             }
         }
     }
 
     func cancelScan() {
+        guard isScanning else { return }
         scanTask?.cancel()
         isScanning = false
+        wasCancelled = true
+    }
+
+    /// Raising the threshold narrows the current list and keeps the selection; lowering it
+    /// needs files the last scan skipped, so it scans again.
+    func thresholdChanged() {
+        if !isScanning, let listed = listedThreshold, threshold.rawValue >= listed.rawValue {
+            items.removeAll { $0.sizeBytes < threshold.rawValue }
+            listedThreshold = threshold
+        } else {
+            startScan()
+        }
     }
 
     func toggleSelection(id: String) {
@@ -153,6 +173,8 @@ struct LargeFileCleanerView: View {
 
             if viewModel.isScanning {
                 scanningView
+            } else if viewModel.wasCancelled {
+                ScanCancelledView(onRescan: { viewModel.startScan() })
             } else {
                 filterBar
                 Divider().opacity(0.45)
@@ -162,11 +184,10 @@ struct LargeFileCleanerView: View {
             }
         }
         .onAppear {
-            if viewModel.items.isEmpty && !viewModel.isScanning {
+            if viewModel.items.isEmpty && !viewModel.isScanning && !viewModel.wasCancelled {
                 viewModel.startScan()
             }
         }
-        .onDisappear { viewModel.cancelScan() }
         .confirmationDialog(
             "确认将 \(viewModel.selectedCount) 个大文件移至废纸篓？",
             isPresented: $showTrashConfirm,
@@ -185,10 +206,7 @@ struct LargeFileCleanerView: View {
         ModuleHeaderView(
             title: "大文件清理",
             subtitle: "扫描下载、桌面、文稿与媒体目录中的闲置大文件",
-            onBack: {
-                viewModel.cancelScan()
-                onBack()
-            }
+            onBack: onBack
         ) {
             Picker("阈值", selection: $viewModel.threshold) {
                 ForEach(LargeFileThreshold.allCases) { t in
@@ -198,7 +216,7 @@ struct LargeFileCleanerView: View {
             .labelsHidden()
             .frame(width: 96)
             .onChange(of: viewModel.threshold) { _ in
-                viewModel.startScan()
+                viewModel.thresholdChanged()
             }
 
             Button {
@@ -220,7 +238,7 @@ struct LargeFileCleanerView: View {
             LivelyScanRadarOrb(isScanning: true, isClean: false)
             Text("正在检索 ≥ \(viewModel.threshold.label) 的大文件...")
                 .font(.system(size: 15, weight: .semibold))
-            Text("已检查 \(viewModel.scannedFiles) 个文件")
+            Text("已检查 \(viewModel.scannedFiles) 个文件 · 已找到 \(viewModel.foundCount) 个大文件")
                 .font(.system(size: 12.5, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(.accentColor)
@@ -321,14 +339,9 @@ struct LargeFileCleanerView: View {
     private func fileRow(_ item: LargeFileItem) -> some View {
         let isHovered = hoveredItemID == item.id
         return HStack(spacing: 10) {
-            Button {
+            RemovalCheckbox(isSelected: item.isSelected) {
                 viewModel.toggleSelection(id: item.id)
-            } label: {
-                Image(systemName: item.isSelected ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 14))
-                    .foregroundColor(item.isSelected ? .accentColor : .secondary)
             }
-            .buttonStyle(.plain)
 
             Image(systemName: item.category.iconName)
                 .font(.system(size: 14))

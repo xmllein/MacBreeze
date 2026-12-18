@@ -3,6 +3,7 @@ import SwiftUI
 
 struct AppSidebarView: View {
     @ObservedObject var viewModel: MainViewModel
+    let moduleStore: ModuleViewModelStore
     @State private var hoveredRoute: String?
 
     private struct SidebarEntry: Identifiable {
@@ -140,6 +141,8 @@ struct AppSidebarView: View {
                     .lineLimit(1)
 
                 Spacer(minLength: 0)
+
+                activityIndicator(for: id)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
@@ -159,6 +162,30 @@ struct AppSidebarView: View {
         }
     }
 
+    /// A small spinner on tools whose scan or test is still running in the background, so
+    /// leaving a page mid-scan is visibly safe.
+    @ViewBuilder
+    private func activityIndicator(for id: String) -> some View {
+        switch id {
+        case "smart_scan":
+            if viewModel.isSmartScanRunning {
+                SidebarActivitySpinner()
+            }
+        case "large_file":
+            ModuleActivityIndicator(model: moduleStore.largeFiles) { $0.isScanning }
+        case "duplicate_file":
+            ModuleActivityIndicator(model: moduleStore.duplicateFiles) { $0.isScanning }
+        case "similar_photo":
+            ModuleActivityIndicator(model: moduleStore.similarPhotos) { $0.isScanning }
+        case "space_analyze":
+            ModuleActivityIndicator(model: moduleStore.spaceAnalyzer) { $0.isScanning }
+        case "network_speed":
+            ModuleActivityIndicator(model: moduleStore.networkSpeed) { $0.isRunning }
+        default:
+            EmptyView()
+        }
+    }
+
     private var currentRouteID: String {
         switch viewModel.screen {
         case .home: return "home"
@@ -173,5 +200,26 @@ struct AppSidebarView: View {
         case .networkSpeed: return "network_speed"
         case .settings: return "settings"
         }
+    }
+}
+
+/// Observes one module's view model so only its sidebar row redraws when its state changes.
+private struct ModuleActivityIndicator<Model: ObservableObject>: View {
+    @ObservedObject var model: Model
+    let isActive: @MainActor (Model) -> Bool
+
+    var body: some View {
+        if isActive(model) {
+            SidebarActivitySpinner()
+        }
+    }
+}
+
+private struct SidebarActivitySpinner: View {
+    var body: some View {
+        ProgressView()
+            .controlSize(.mini)
+            .help("正在后台进行")
+            .accessibilityLabel("正在后台进行")
     }
 }

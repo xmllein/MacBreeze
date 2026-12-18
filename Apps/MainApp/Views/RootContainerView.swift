@@ -50,7 +50,7 @@ struct RootContainerView: View {
 
             HStack(spacing: 0) {
                 if showSidebar {
-                    AppSidebarView(viewModel: viewModel)
+                    AppSidebarView(viewModel: viewModel, moduleStore: moduleStore)
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     Rectangle()
                         .fill(Color.primary.opacity(0.08))
@@ -111,7 +111,8 @@ struct RootContainerView: View {
             CleanCompleteView(
                 summary: summary,
                 onDone: { viewModel.returnHomeKeepingSession() },
-                onRescan: { viewModel.startScan(category: viewModel.activeScanCategory) }
+                onRescan: { viewModel.startScan(category: viewModel.activeScanCategory) },
+                onOpenSettings: { _ = viewModel.openFeature(id: "settings") }
             )
             .transition(.opacity)
         case .uninstaller:

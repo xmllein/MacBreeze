@@ -13,6 +13,8 @@ public struct JunkCleaner: Sendable {
         var removedCount = 0
         var skippedCount = 0
         var errors: [String] = []
+        var failedPaths: [String] = []
+        var privilegedUnavailable = false
 
         var privilegedPaths: [String] = []
 
@@ -48,6 +50,7 @@ public struct JunkCleaner: Sendable {
                 } catch {
                     skippedCount += 1
                     errors.append("\(entry.path): \(error.localizedDescription)")
+                    failedPaths.append(entry.path)
                 }
             }
         }
@@ -65,6 +68,7 @@ public struct JunkCleaner: Sendable {
                     } catch {
                         skippedCount += safePrivPaths.count
                         errors.append("特权清理未就绪: \(error.localizedDescription)")
+                        privilegedUnavailable = true
                     }
                 }
             }
@@ -75,7 +79,9 @@ public struct JunkCleaner: Sendable {
             removedCount: removedCount,
             skippedCount: skippedCount,
             errors: errors,
-            isDryRun: dryRun
+            isDryRun: dryRun,
+            privilegedUnavailable: privilegedUnavailable,
+            failedPaths: failedPaths
         )
     }
 

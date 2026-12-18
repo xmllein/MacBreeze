@@ -10,7 +10,7 @@ struct ScanResultView: View {
     @State private var collapsedCategories: Set<JunkCategory> = []
     @State private var expandedRuleIDs: Set<String> = []
     @State private var hoveredRuleID: String?
-    @State private var showCautiousConfirm = false
+    @State private var showCleanConfirm = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,13 +21,13 @@ struct ScanResultView: View {
             Divider().opacity(0.6)
             stickyBottomBar
         }
-        .alert("确认清理包含「谨慎清理」的项目？", isPresented: $showCautiousConfirm) {
+        .alert(cleanConfirmTitle, isPresented: $showCleanConfirm) {
             Button("取消", role: .cancel) {}
-            Button("确认清理", role: .destructive) {
+            Button("永久删除", role: .destructive) {
                 viewModel.startClean()
             }
         } message: {
-            Text("你当前勾选了 \(viewModel.cautiousSelectedCount) 项标记为「谨慎清理」的缓存（可能包含登录态、下载缓存或应用离线数据）。确认继续清理将释放 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。")
+            Text(cleanConfirmMessage)
         }
     }
 
@@ -474,11 +474,7 @@ struct ScanResultView: View {
                 .disabled(viewModel.isCleaning)
 
                 Button {
-                    if viewModel.cautiousSelectedCount > 0 {
-                        showCautiousConfirm = true
-                    } else {
-                        viewModel.startClean()
-                    }
+                    showCleanConfirm = true
                 } label: {
                     HStack(spacing: 6) {
                         if viewModel.isCleaning {
@@ -489,7 +485,7 @@ struct ScanResultView: View {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 12.5, weight: .semibold))
                         }
-                        Text(viewModel.isCleaning ? "正在安全清理..." : "一键安全清理")
+                        Text(viewModel.isCleaning ? "正在清理..." : "清理所选项")
                             .font(.system(size: 13, weight: .semibold))
                     }
                     .padding(.horizontal, 20)
@@ -510,6 +506,25 @@ struct ScanResultView: View {
     }
 
     // MARK: - Helpers
+
+    private var cleanConfirmTitle: String {
+        viewModel.cautiousSelectedCount > 0
+            ? "确认清理所选项目？其中 \(viewModel.cautiousSelectedCount) 项为「谨慎清理」"
+            : "确认清理所选项目？"
+    }
+
+    /// Smart Scan removes caches and logs directly instead of moving them to the Trash, so the
+    /// confirmation has to say so plainly before anything is deleted.
+    private var cleanConfirmMessage: String {
+        var lines = [
+            "将删除 \(viewModel.selectedCount) 项缓存与日志，共 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。",
+            "这些文件会被直接删除，不会进入废纸篓，删除后无法恢复。",
+        ]
+        if viewModel.cautiousSelectedCount > 0 {
+            lines.append("「谨慎清理」项可能包含登录状态、离线数据或下载缓存，相关应用可能需要重新登录或重新下载。")
+        }
+        return lines.joined(separator: "\n\n")
+    }
 
     private var isScanning: Bool {
         if case .scanning = viewModel.screen { return true }
@@ -550,8 +565,37 @@ struct CleanCompleteView: View {
     let summary: CleanSummary
     let onDone: () -> Void
     let onRescan: () -> Void
+    let onOpenSettings: () -> Void
 
     @State private var appeared = false
+    @State private var showFailedPaths = false
+
+    private var freedNothing: Bool {
+        summary.freedBytes == 0 && summary.removedCount == 0
+    }
+
+    private var hasIssues: Bool {
+        summary.privilegedUnavailable || !summary.failedPaths.isEmpty
+    }
+
+    private var headline: String {
+        if freedNothing {
+            return hasIssues || summary.skippedCount > 0 ? "没有删除任何文件" : "没有需要删除的文件"
+        }
+        return hasIssues || summary.skippedCount > 0 ? "已释放部分空间" : "空间已释放"
+    }
+
+    private var footnote: String {
+        if freedNothing {
+            if hasIssues {
+                return "所选项目都没能删除，原因见下方。"
+            }
+            return summary.skippedCount > 0
+                ? "所选项目位于受保护的位置，已按安全规则跳过。"
+                : "所选项目在清理前已经不存在了。"
+        }
+        return "只删除了你勾选的缓存与日志，其他文件没有改动。"
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -566,115 +610,198 @@ struct CleanCompleteView: View {
 
             Divider().opacity(0.6)
 
-            Spacer()
-
-            VStack(spacing: 20) {
-                ZStack {
-                    AmbientMacAura(primary: .green, secondary: .mint, size: 136)
-                    Circle()
-                        .stroke(Color.green.opacity(appeared ? 0.18 : 0.0), lineWidth: 1.5)
-                        .frame(width: appeared ? 114 : 76, height: appeared ? 114 : 76)
-                    Circle()
-                        .fill(Color.green.opacity(0.14))
-                        .frame(width: 92, height: 92)
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 54))
-                        .foregroundStyle(ApplePalette.mintGradient)
-                        .scaleEffect(appeared ? 1.0 : 0.6)
-                }
-                .animation(.spring(response: 0.55, dampingFraction: 0.72), value: appeared)
-                .onAppear { appeared = true }
-
-                VStack(spacing: 6) {
-                    Text("空间已成功释放")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.secondary)
-
-                    Text(ByteFormatter.formatBytes(summary.freedBytes))
-                        .font(.system(size: 38, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(ApplePalette.mintGradient)
-
-                    Text("你的 Mac 现已更加清爽，个人文件与系统核心配置均保持完好。")
-                        .font(.system(size: 12.5))
-                        .foregroundColor(.secondary)
-                        .padding(.top, 2)
-                }
-
-                // 3 balanced summary stat cards
-                HStack(spacing: 12) {
-                    summaryStatCard(title: "释放空间", value: ByteFormatter.formatBytes(summary.freedBytes), tint: .green)
-                    summaryStatCard(title: "已清理条目", value: "\(summary.removedCount) 项", tint: .blue)
-                    summaryStatCard(title: "已安全跳过", value: "\(summary.skippedCount) 项", tint: .secondary)
-                }
-                .frame(maxWidth: 480)
-                .padding(.top, 4)
-
-                // Actionable permission hint if any errors occurred
-                if !summary.errors.isEmpty {
-                    HStack(spacing: 12) {
-                        Image(systemName: "lock.shield.fill")
-                            .font(.system(size: 16))
-                            .foregroundColor(.orange)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("部分受系统保护的文件未清理（\(summary.errors.count) 处）")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.primary)
-                            Text("如需深度清理系统级目录，请在系统设置中授予「完全磁盘访问权限」。")
-                                .font(.system(size: 11))
-                                .foregroundColor(.secondary)
-                        }
-
-                        Spacer()
-
-                        Button("前往设置") {
-                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
-                                NSWorkspace.shared.open(url)
+            // Scrolls only when the issue cards and failure list do not fit; otherwise centered.
+            GeometryReader { geo in
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 20) {
+                        ZStack {
+                            if !freedNothing {
+                                AmbientMacAura(primary: .green, secondary: .mint, size: 136)
                             }
+                            Circle()
+                                .stroke((freedNothing ? Color.orange : Color.green).opacity(appeared ? 0.18 : 0.0), lineWidth: 1.5)
+                                .frame(width: appeared ? 114 : 76, height: appeared ? 114 : 76)
+                            Circle()
+                                .fill((freedNothing ? Color.orange : Color.green).opacity(0.14))
+                                .frame(width: 92, height: 92)
+                            Image(systemName: freedNothing ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                                .font(.system(size: 54))
+                                .foregroundStyle(freedNothing ? LinearGradient(colors: [.orange, .orange], startPoint: .top, endPoint: .bottom) : ApplePalette.mintGradient)
+                                .scaleEffect(appeared ? 1.0 : 0.6)
                         }
-                        .font(.system(size: 11.5, weight: .medium))
-                        .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
-                    }
-                    .padding(12)
-                    .frame(maxWidth: 520)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color.orange.opacity(0.08))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color.orange.opacity(0.22), lineWidth: 0.8)
-                    )
-                }
+                        .animation(.spring(response: 0.55, dampingFraction: 0.72), value: appeared)
+                        .onAppear { appeared = true }
 
-                HStack(spacing: 12) {
-                    Button {
-                        onRescan()
-                    } label: {
-                        Text("再次体检")
-                            .font(.system(size: 13.5, weight: .medium))
-                            .frame(width: 120, height: 38)
-                    }
-                    .buttonStyle(AppleSecondaryButtonStyle())
+                        VStack(spacing: 6) {
+                            Text(headline)
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.secondary)
 
-                    Button {
-                        onDone()
-                    } label: {
-                        Text("完成并返回")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .frame(width: 150, height: 38)
+                            if !freedNothing {
+                                Text(ByteFormatter.formatBytes(summary.freedBytes))
+                                    .font(.system(size: 38, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(ApplePalette.mintGradient)
+                            }
+
+                            Text(footnote)
+                                .font(.system(size: 12.5))
+                                .foregroundColor(.secondary)
+                                .padding(.top, 2)
+                        }
+
+                        // 3 balanced summary stat cards
+                        HStack(spacing: 12) {
+                            summaryStatCard(title: "释放空间", value: ByteFormatter.formatBytes(summary.freedBytes), tint: .green)
+                            summaryStatCard(title: "已删除", value: "\(summary.removedCount) 项", tint: .blue)
+                            summaryStatCard(title: "未删除", value: "\(summary.skippedCount) 项", tint: summary.skippedCount > 0 ? .orange : .secondary)
+                        }
+                        .frame(maxWidth: 480)
+                        .padding(.top, 4)
+
+                        if summary.privilegedUnavailable {
+                            issueCard(
+                                icon: "lock.shield.fill",
+                                title: "系统级项目未清理",
+                                detail: "清理系统缓存与诊断日志需要特权助手。在「偏好设置与权限」里安装并允许后再试。",
+                                actionTitle: "打开设置",
+                                action: onOpenSettings
+                            )
+                        }
+
+                        if !summary.failedPaths.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                issueCard(
+                                    icon: "doc.badge.ellipsis",
+                                    title: "\(summary.failedPaths.count) 个文件没能删除",
+                                    detail: "这些文件可能正被应用使用，或需要「完全磁盘访问权限」。可以关闭相关应用后重新扫描。",
+                                    actionTitle: showFailedPaths ? "收起明细" : "查看明细",
+                                    action: { withAnimation(.easeInOut(duration: 0.16)) { showFailedPaths.toggle() } }
+                                )
+
+                                if showFailedPaths {
+                                    failedPathList
+                                }
+                            }
+                            .frame(maxWidth: 520)
+                        }
+
+                        HStack(spacing: 12) {
+                            Button {
+                                onRescan()
+                            } label: {
+                                Text("再次体检")
+                                    .font(.system(size: 13.5, weight: .medium))
+                                    .frame(width: 120, height: 38)
+                            }
+                            .buttonStyle(AppleSecondaryButtonStyle())
+
+                            Button {
+                                onDone()
+                            } label: {
+                                Text("完成并返回")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .frame(width: 150, height: 38)
+                            }
+                            .buttonStyle(ApplePrimaryButtonStyle())
+                            .keyboardShortcut(.return, modifiers: [])
+                        }
+                        .padding(.top, 8)
                     }
-                    .buttonStyle(ApplePrimaryButtonStyle())
-                    .keyboardShortcut(.return, modifiers: [])
+                    .padding(.horizontal, 32)
+                    .padding(.vertical, 24)
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height)
                 }
-                .padding(.top, 8)
             }
-            .padding(.horizontal, 32)
-
-            Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var failedPathList: some View {
+        let shown = Array(summary.failedPaths.prefix(50))
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(shown, id: \.self) { path in
+                    HStack(spacing: 6) {
+                        Text(path)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(path)
+                        Spacer(minLength: 4)
+                        Button {
+                            let url = URL(fileURLWithPath: path)
+                            if FileManager.default.fileExists(atPath: path) {
+                                NSWorkspace.shared.activateFileViewerSelecting([url])
+                            } else {
+                                NSWorkspace.shared.open(url.deletingLastPathComponent())
+                            }
+                        } label: {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 10))
+                                .foregroundColor(.secondary)
+                                .frame(width: 18, height: 18)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("在访达中显示")
+                        .accessibilityLabel("在访达中显示")
+                    }
+                }
+                if summary.failedPaths.count > shown.count {
+                    Text("另有 \(summary.failedPaths.count - shown.count) 个文件未列出")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .padding(10)
+        }
+        .frame(maxHeight: 140)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.primary.opacity(0.04))
+        )
+    }
+
+    private func issueCard(
+        icon: String,
+        title: String,
+        detail: String,
+        actionTitle: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 16))
+                .foregroundColor(.orange)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.primary)
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer()
+
+            Button(actionTitle, action: action)
+                .font(.system(size: 11.5, weight: .medium))
+                .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
+        }
+        .padding(12)
+        .frame(maxWidth: 520)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.orange.opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.orange.opacity(0.22), lineWidth: 0.8)
+        )
     }
 
     private func summaryStatCard(title: String, value: String, tint: Color) -> some View {

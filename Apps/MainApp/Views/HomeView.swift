@@ -9,7 +9,7 @@ struct HomeView: View {
     @State private var hoveredQuickCategory: JunkCategory?
     @State private var isToggleHovered = false
     @State private var isSettingsHovered = false
-    @State private var activeFeatureSheet: FeatureDescriptor?
+    @State private var showMonitorSheet = false
 
     private let featureColumns = [
         GridItem(.flexible(), spacing: 20),
@@ -100,20 +100,15 @@ struct HomeView: View {
         .onAppear {
             viewModel.refreshMenuBarAgentStatus()
         }
-        .sheet(item: $activeFeatureSheet) { feature in
-            FeatureDetailSheet(
-                feature: feature,
+        .sheet(isPresented: $showMonitorSheet) {
+            MenuBarMonitorSheet(
                 quickHealth: viewModel.quickHealth,
                 isMenuBarAgentRunning: viewModel.isMenuBarAgentRunning,
                 onLaunchMenuBarAgent: {
                     viewModel.launchMenuBarAgent()
                 },
-                onStartSmartScan: {
-                    activeFeatureSheet = nil
-                    viewModel.startScan()
-                },
                 onClose: {
-                    activeFeatureSheet = nil
+                    showMonitorSheet = false
                 }
             )
         }
@@ -176,12 +171,22 @@ struct HomeView: View {
 
                 // Elevated Primary CTA Button
                 Button {
-                    viewModel.startScan()
+                    if viewModel.isSmartScanRunning {
+                        viewModel.openSmartScan()
+                    } else {
+                        viewModel.startScan()
+                    }
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "sparkle.magnifyingglass")
-                            .font(.system(size: 14, weight: .semibold))
-                        Text("开始扫描")
+                        if viewModel.isSmartScanRunning {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "sparkle.magnifyingglass")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        Text(viewModel.isSmartScanRunning ? "查看扫描进度" : "开始扫描")
                             .font(.system(size: 15, weight: .semibold, design: .rounded))
                             .tracking(0.4)
                     }
@@ -373,13 +378,7 @@ struct HomeView: View {
                 Spacer()
                 Button {
                     viewModel.refreshMenuBarAgentStatus()
-                    activeFeatureSheet = FeatureDescriptor(
-                        id: "monitor",
-                        iconName: "gauge.with.dots.needle.67percent",
-                        title: "状态栏监控",
-                        subtitle: "常驻查看 CPU、内存、网速与隐私守护",
-                        stage: .ready
-                    )
+                    showMonitorSheet = true
                 } label: {
                     HStack(spacing: 5) {
                         Circle()
@@ -445,9 +444,7 @@ struct HomeView: View {
         let accent = featureTint(for: feature.id)
 
         return Button {
-            if !viewModel.openFeature(id: feature.id) {
-                activeFeatureSheet = feature
-            }
+            _ = viewModel.openFeature(id: feature.id)
         } label: {
             HStack(spacing: 14) {
                 // Sleek Frosted Metallic Icon Badge (No garish plastic boxes, no flicker)
@@ -587,14 +584,14 @@ private struct HeroCTAButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - Feature Detail Sheet (Clean macOS Guidance Drawer)
+// MARK: - Menu Bar Monitor Sheet
 
-private struct FeatureDetailSheet: View {
-    let feature: FeatureDescriptor
+/// Explains the menu bar monitor and starts it if it is not running. Every tool on the home
+/// grid opens its own page directly, so this is the only sheet the home screen shows.
+private struct MenuBarMonitorSheet: View {
     let quickHealth: MacQuickHealth?
     let isMenuBarAgentRunning: Bool
     let onLaunchMenuBarAgent: () -> Void
-    let onStartSmartScan: () -> Void
     let onClose: () -> Void
 
     var body: some View {
@@ -602,36 +599,28 @@ private struct FeatureDetailSheet: View {
             HStack(spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.accentColor.opacity(0.12))
+                        .fill(Color.green.opacity(0.12))
                         .overlay(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(Color.accentColor.opacity(0.24), lineWidth: 0.85)
+                                .strokeBorder(Color.green.opacity(0.24), lineWidth: 0.85)
                         )
-                    Image(systemName: feature.iconName)
+                    Image(systemName: "gauge.with.dots.needle.67percent")
                         .font(.system(size: 22, weight: .medium))
                         .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Color.green)
                 }
                 .frame(width: 48, height: 48)
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text(feature.title)
+                        Text("状态栏监控")
                             .font(.system(size: 17, weight: .semibold, design: .rounded))
-                        if feature.id == "monitor" {
-                            ApplePillBadge(
-                                text: isMenuBarAgentRunning ? "运行中" : "未启动",
-                                tint: isMenuBarAgentRunning ? .green : .secondary
-                            )
-                        } else {
-                            ApplePillBadge(
-                                text: feature.stage == .ready ? "已就绪" : "即将推出",
-                                tint: feature.stage == .ready ? .green : .secondary
-                            )
-                        }
+                        ApplePillBadge(
+                            text: isMenuBarAgentRunning ? "运行中" : "未启动",
+                            tint: isMenuBarAgentRunning ? .green : .secondary
+                        )
                     }
-
-                    Text(feature.subtitle)
+                    Text("在菜单栏查看 CPU、内存、网速和隐私提醒")
                         .font(.system(size: 12.5))
                         .foregroundColor(.secondary)
                 }
@@ -641,46 +630,44 @@ private struct FeatureDetailSheet: View {
 
             Divider().opacity(0.5)
 
-            if feature.id == "monitor", let health = quickHealth {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("顶部菜单栏实时监控")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(
-                        isMenuBarAgentRunning
-                            ? "顶部状态栏监控正在低内存驻留运行。点击屏幕右上角状态栏即可查看实时 CPU、内存压力、网速与隐私设备调用提醒。"
-                            : "顶部状态栏监控当前未运行。启动后将在关闭主程序时继续以极低内存驻留，实时监测硬件指标与废纸篓残留。"
-                    )
-                    .font(.system(size: 12.5))
-                    .foregroundColor(.secondary)
-                    .lineSpacing(3)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(
+                    isMenuBarAgentRunning
+                        ? "状态栏监控正在运行。点击屏幕右上角菜单栏里的 MacBreeze 指标，可以查看 CPU、内存压力、网速，以及摄像头、麦克风和录屏的调用提醒。"
+                        : "状态栏监控没有运行。启动后，即使关闭这个窗口，它也会留在菜单栏里显示系统指标，并提醒摄像头、麦克风和录屏的调用。"
+                )
+                .font(.system(size: 12.5))
+                .foregroundColor(.secondary)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
 
+                if let health = quickHealth {
                     HStack(spacing: 12) {
                         miniStatBox(title: "内存占用", value: "\(Int(health.memoryUsedPercent.rounded()))%", tint: .orange)
                         miniStatBox(title: "磁盘可用", value: ByteFormatter.formatBytes(health.diskAvailableBytes), tint: .blue)
                     }
                     .padding(.top, 4)
                 }
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("功能说明")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(detailDescription(for: feature.id))
-                        .font(.system(size: 12.5))
-                        .foregroundColor(.secondary)
-                        .lineSpacing(4)
-                }
             }
 
             HStack {
-                Button("关闭") {
-                    onClose()
-                }
-                .font(.system(size: 12.5, weight: .medium))
-                .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 14, verticalPadding: 7))
-
                 Spacer()
 
-                if feature.id == "monitor" && !isMenuBarAgentRunning {
+                if isMenuBarAgentRunning {
+                    Button("好") {
+                        onClose()
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .buttonStyle(ApplePrimaryButtonStyle(horizontalPadding: 18, verticalPadding: 7))
+                } else {
+                    Button("关闭") {
+                        onClose()
+                    }
+                    .keyboardShortcut(.cancelAction)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 14, verticalPadding: 7))
+
                     Button {
                         onLaunchMenuBarAgent()
                     } label: {
@@ -691,19 +678,8 @@ private struct FeatureDetailSheet: View {
                                 .font(.system(size: 12.5, weight: .semibold))
                         }
                     }
+                    .keyboardShortcut(.defaultAction)
                     .buttonStyle(ApplePrimaryButtonStyle(gradient: ApplePalette.mintGradient, horizontalPadding: 16, verticalPadding: 7))
-                } else {
-                    Button {
-                        onStartSmartScan()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "sparkle.magnifyingglass")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text("立即智能扫描")
-                                .font(.system(size: 12.5, weight: .semibold))
-                        }
-                    }
-                    .buttonStyle(ApplePrimaryButtonStyle(horizontalPadding: 16, verticalPadding: 7))
                 }
             }
             .padding(.top, 4)
@@ -729,26 +705,5 @@ private struct FeatureDetailSheet: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color.primary.opacity(0.04))
         )
-    }
-
-    private func detailDescription(for id: String) -> String {
-        switch id {
-        case "large_file":
-            return "扫描下载目录与用户文件夹中超过阈值的大文件，支持分类筛选与安全移至废纸篓。"
-        case "duplicate_file":
-            return "通过文件体积、首尾抽样与 SHA-256 全量哈希三级比对，精准找出重复文件副本。"
-        case "similar_photo":
-            return "基于本地感知哈希分析连拍与相似照片，离线处理保护隐私，智能推荐最清晰照片。"
-        case "uninstaller":
-            return "移除不再使用的应用程序时，自动关联扫描偏好设置、支持文件与容器残留，彻底不留垃圾。"
-        case "privacy":
-            return "实时监测摄像头、麦克风与屏幕录制硬件状态，并在被调用时第一时间发出提醒。"
-        case "startup":
-            return "直观列出登录项与后台启动代理，帮助您禁用不必要的自启程序，加快 Mac 启动速度。"
-        case "space_analyze":
-            return "以层级视图展示磁盘各目录空间占比，逐层钻取定位最占空间的大目录。"
-        default:
-            return "可使用「开始扫描」对系统缓存、应用日志与浏览器数据进行全面空间体检。"
-        }
     }
 }

@@ -109,12 +109,27 @@ public struct CleanSummary: Sendable {
     public let skippedCount: Int
     public let errors: [String]
     public let isDryRun: Bool
+    /// System-level items were selected but the privileged helper could not remove them
+    /// (usually because it is not installed or not allowed yet).
+    public let privilegedUnavailable: Bool
+    /// Paths of user-level items that could not be removed, for display.
+    public let failedPaths: [String]
 
-    public init(freedBytes: UInt64, removedCount: Int, skippedCount: Int, errors: [String], isDryRun: Bool = false) {
+    public init(
+        freedBytes: UInt64,
+        removedCount: Int,
+        skippedCount: Int,
+        errors: [String],
+        isDryRun: Bool = false,
+        privilegedUnavailable: Bool = false,
+        failedPaths: [String] = []
+    ) {
         self.freedBytes = freedBytes
         self.removedCount = removedCount
         self.skippedCount = skippedCount
         self.errors = errors
         self.isDryRun = isDryRun
+        self.privilegedUnavailable = privilegedUnavailable
+        self.failedPaths = failedPaths
     }
 }

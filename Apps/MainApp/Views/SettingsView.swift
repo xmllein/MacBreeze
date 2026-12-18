@@ -434,58 +434,35 @@ struct SettingsView: View {
     // MARK: - 3. Guard & Alert Preferences
 
     private var guardAlertsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                AppleSquircleIcon(
-                    systemName: "bell.badge.fill",
-                    gradient: ApplePalette.gradient(for: "startup"),
-                    size: 30,
-                    iconSize: 14
-                )
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("隐私与高负载守护")
-                        .font(.system(size: 13.5, weight: .semibold))
-                    Text("与顶部菜单栏实时双向同步，关闭主窗口后仍由菜单栏进程持续守护")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                }
-                Spacer()
-            }
+        // The switches live on the Privacy Guard page (and as quick toggles in the menu bar);
+        // this card only summarizes them and links there, so there is one place to change them.
+        let enabled = [
+            privacySettings.cameraGuardEnabled ? "摄像头" : nil,
+            privacySettings.microphoneGuardEnabled ? "麦克风" : nil,
+            privacySettings.screenGuardEnabled ? "屏幕录制" : nil,
+            privacySettings.highLoadAlertEnabled ? "高负载" : nil,
+        ].compactMap { $0 }
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 10) {
-                settingToggleRow(
-                    title: "摄像头调用提醒",
-                    subtitle: "CoreMediaIO 硬件状态实时监测",
-                    isOn: Binding(
-                        get: { privacySettings.cameraGuardEnabled },
-                        set: { privacySettings.cameraGuardEnabled = $0; savePrivacySettings() }
-                    )
-                )
-                settingToggleRow(
-                    title: "麦克风调用提醒",
-                    subtitle: "CoreAudio 输入设备占用监测",
-                    isOn: Binding(
-                        get: { privacySettings.microphoneGuardEnabled },
-                        set: { privacySettings.microphoneGuardEnabled = $0; savePrivacySettings() }
-                    )
-                )
-                settingToggleRow(
-                    title: "屏幕录制守护",
-                    subtitle: "监测录屏与共享屏幕状态",
-                    isOn: Binding(
-                        get: { privacySettings.screenGuardEnabled },
-                        set: { privacySettings.screenGuardEnabled = $0; savePrivacySettings() }
-                    )
-                )
-                settingToggleRow(
-                    title: "高负载状态提醒",
-                    subtitle: "CPU 或内存连续 ≥ 90% 时弹出提示",
-                    isOn: Binding(
-                        get: { privacySettings.highLoadAlertEnabled },
-                        set: { privacySettings.highLoadAlertEnabled = $0; savePrivacySettings() }
-                    )
-                )
+        return HStack(spacing: 12) {
+            AppleSquircleIcon(
+                systemName: "bell.badge.fill",
+                gradient: ApplePalette.gradient(for: "startup"),
+                size: 30,
+                iconSize: 14
+            )
+            VStack(alignment: .leading, spacing: 2) {
+                Text("隐私与高负载提醒")
+                    .font(.system(size: 13.5, weight: .semibold))
+                Text(enabled.isEmpty ? "所有提醒都已关闭" : "已开启：\(enabled.joined(separator: "、"))")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
             }
+            Spacer()
+            Button("在隐私设备守护中设置") {
+                _ = mainViewModel.openFeature(id: "privacy")
+            }
+            .font(.system(size: 11.5, weight: .medium))
+            .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
         }
         .padding(14)
         .background(cardSurface)
@@ -555,15 +532,5 @@ struct SettingsView: View {
 
     private func saveMenuBarSettings() {
         menuBarSettings.save(broadcast: true)
-    }
-
-    private func savePrivacySettings() {
-        privacySettings.save()
-        DistributedNotificationCenter.default().postNotificationName(
-            Notification.Name("com.macbreeze.privacySettingsChanged"),
-            object: nil,
-            userInfo: nil,
-            deliverImmediately: true
-        )
     }
 }

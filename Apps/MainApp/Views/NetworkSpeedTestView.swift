@@ -248,17 +248,13 @@ struct NetworkSpeedTestView: View {
                 }
             }
         }
-        .onDisappear { viewModel.cancelTest() }
     }
 
     private var topHeader: some View {
         ModuleHeaderView(
             title: "网络测速",
             subtitle: "无缓存实时测量下载带宽、上传带宽、网络延迟与抖动",
-            onBack: {
-                viewModel.cancelTest()
-                onBack()
-            }
+            onBack: onBack
         )
     }
 
