@@ -14,6 +14,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![本地优先](https://img.shields.io/badge/Privacy-Local--first-2EA44F)](#隐私与安全)
 
+**[官网](https://xmllein.github.io/MacBreeze/)** · [下载](https://github.com/xmllein/MacBreeze/releases/latest) · [隐私政策](https://xmllein.github.io/MacBreeze/privacy.html)
+
 [English](./README.md) | **简体中文** | [繁體中文](./README.zh-TW.md)
 
 </div>
