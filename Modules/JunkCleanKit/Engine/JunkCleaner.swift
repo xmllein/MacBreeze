@@ -17,12 +17,21 @@ public struct JunkCleaner: Sendable {
         var privilegedPaths: [String] = []
 
         for result in results where result.isSelected && result.totalBytes > 0 {
+            // `topEntries` is a capped, top-level summary for display only. Deletion targets are
+            // recomputed from the rule so `onlyExtensions` and nested `excludeSubpaths` are honored
+            // and every counted file is covered.
+            let targets = Self.deletionTargets(for: result.rule)
+
             if result.rule.requiresRoot {
-                privilegedPaths.append(contentsOf: result.topEntries.map(\.path))
+                privilegedPaths.append(contentsOf: targets.map(\.path))
                 continue
             }
 
-            for entry in result.topEntries {
+            for entry in targets {
+                // Rules can overlap; a target may already be gone with an earlier one.
+                var st = stat()
+                guard lstat(entry.path, &st) == 0 else { continue }
+
                 guard PathSafetyGuard.isSafeUserPath(entry.path) else {
                     skippedCount += 1
                     continue
@@ -68,6 +77,16 @@ public struct JunkCleaner: Sendable {
             errors: errors,
             isDryRun: dryRun
         )
+    }
+
+    /// Exact set of paths to remove for `rule`, mirroring what `JunkScanner` counted.
+    static func deletionTargets(for rule: CleanerRule) -> [ScannedEntry] {
+        let excludes = Set(rule.excludeSubpaths ?? [])
+        let onlyExts = rule.onlyExtensions.map { Set($0.map { $0.lowercased() }) }
+        let roots = JunkScanner.deduplicateExpandedPaths(rule.paths.map { PathSafetyGuard.expandPath($0) })
+        return roots.flatMap { root in
+            FastDirectoryWalker.deletionTargets(at: root, excludeSubpaths: excludes, onlyExtensions: onlyExts)
+        }
     }
 
     public static func isSafeToDelete(path: String) -> Bool {
