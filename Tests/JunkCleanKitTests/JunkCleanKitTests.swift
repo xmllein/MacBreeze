@@ -41,6 +41,104 @@ final class JunkCleanKitTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: fileURL.path))
     }
 
+    private func makeTempDir(_ label: String) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macbreeze_\(label)_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func write(_ url: URL, bytes: Int = 4096) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x5A, count: bytes).write(to: url)
+    }
+
+    private func makeRule(path: String, excludes: [String]? = nil, onlyExtensions: [String]? = nil) -> CleanerRule {
+        CleanerRule(
+            id: "rule_\(UUID().uuidString)",
+            category: .system,
+            name: "Test",
+            description: "Test",
+            riskLevel: .cautious,
+            requiresRoot: false,
+            paths: [path],
+            excludeSubpaths: excludes,
+            onlyExtensions: onlyExtensions
+        )
+    }
+
+    /// Scans `rule` the same way the app does and returns the selected result.
+    private func scanSelected(_ rule: CleanerRule) async -> RuleScanResult {
+        var latest: RuleScanResult?
+        for await update in JunkScanner().scan(rules: [rule]) {
+            if let result = update.latestResult { latest = result }
+        }
+        var result = latest!
+        result.isSelected = true
+        return result
+    }
+
+    func testCleanWithOnlyExtensionsKeepsSiblingFilesInSubfolders() async throws {
+        let root = try makeTempDir("onlyext")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let topZip = root.appendingPathComponent("installer.zip")
+        let nestedZip = root.appendingPathComponent("Project/archive.zip")
+        let nestedDoc = root.appendingPathComponent("Project/notes.txt")
+        let nestedSource = root.appendingPathComponent("Project/src/main.swift")
+        let topDoc = root.appendingPathComponent("report.pdf")
+        for url in [topZip, nestedZip, nestedDoc, nestedSource, topDoc] { try write(url) }
+
+        let result = await scanSelected(makeRule(path: root.path, onlyExtensions: ["zip"]))
+        let summary = await JunkCleaner().clean(results: [result])
+
+        let fm = FileManager.default
+        XCTAssertFalse(fm.fileExists(atPath: topZip.path))
+        XCTAssertFalse(fm.fileExists(atPath: nestedZip.path))
+        XCTAssertTrue(fm.fileExists(atPath: nestedDoc.path))
+        XCTAssertTrue(fm.fileExists(atPath: nestedSource.path))
+        XCTAssertTrue(fm.fileExists(atPath: topDoc.path))
+        XCTAssertEqual(summary.removedCount, 2)
+        XCTAssertEqual(summary.freedBytes, result.totalBytes)
+    }
+
+    func testCleanKeepsNestedExcludedSubpath() async throws {
+        let root = try makeTempDir("nestedex")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let chrome = root.appendingPathComponent("Google/Chrome/Default/cache.bin")
+        let otherGoogle = root.appendingPathComponent("Google/Drive/cache.bin")
+        let topCache = root.appendingPathComponent("com.example.app/cache.bin")
+        for url in [chrome, otherGoogle, topCache] { try write(url) }
+
+        let result = await scanSelected(makeRule(path: root.path, excludes: ["Google/Chrome"]))
+        let summary = await JunkCleaner().clean(results: [result])
+
+        let fm = FileManager.default
+        XCTAssertTrue(fm.fileExists(atPath: chrome.path))
+        XCTAssertFalse(fm.fileExists(atPath: otherGoogle.path))
+        XCTAssertFalse(fm.fileExists(atPath: topCache.path))
+        XCTAssertEqual(summary.freedBytes, result.totalBytes)
+    }
+
+    func testCleanRemovesEveryCountedEntryBeyondDisplayCap() async throws {
+        let root = try makeTempDir("manychildren")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        for index in 0..<80 {
+            try write(root.appendingPathComponent("item_\(index)/cache.bin"), bytes: 1024)
+        }
+
+        let result = await scanSelected(makeRule(path: root.path))
+        XCTAssertLessThan(result.topEntries.count, 80)
+
+        let summary = await JunkCleaner().clean(results: [result])
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        XCTAssertTrue(remaining.isEmpty, "left behind: \(remaining)")
+        XCTAssertEqual(summary.removedCount, 80)
+        XCTAssertEqual(summary.freedBytes, result.totalBytes)
+    }
+
     func testQuickEstimateDeduplicatesOverlappingPaths() async throws {
         let tmpDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("macbreeze_dedup_\(UUID().uuidString)")

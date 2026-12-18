@@ -1,0 +1,34 @@
+name: Feature Request / 功能建议
+description: Propose a new feature or an improvement for MacBreeze
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case / 想解决的问题
+      description: What do you want to do that MacBreeze does not make easy today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution / 建议的方案
+      description: How do you picture it working?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives / 其他方案
+      description: Other tools or workarounds you have tried.
+
+  - type: checkboxes
+    id: principles
+    attributes:
+      label: Alignment check / 原则确认
+      options:
+        - label: Works entirely on the Mac, without accounts, telemetry, or cloud services / 完全在本机运行，不需要账号、遥测或云服务
+        - label: Anything it deletes can be previewed first, and goes to the Trash where possible / 删除前可预览，能进废纸篓的进废纸篓

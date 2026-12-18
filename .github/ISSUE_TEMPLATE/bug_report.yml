@@ -1,0 +1,86 @@
+name: Bug Report / 问题反馈
+description: Report a crash, a wrong result, or unexpected behavior in MacBreeze
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If MacBreeze deleted, moved, or would delete something it should not have, please say exactly which path and which feature (Smart Scan, Uninstaller, Large Files…). These reports are handled first.
+        如果 MacBreeze 删除或移动了不该动的文件，请写明具体路径和所用功能，我们会优先处理。
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / 功能模块
+      options:
+        - Smart Scan / 智能扫描（垃圾清理）
+        - Uninstaller / 应用卸载
+        - Large Files / 大文件
+        - Duplicate Files / 重复文件
+        - Similar Photos / 相似照片
+        - Space Analyzer / 磁盘空间分析
+        - Startup Items / 开机启动项
+        - Privacy Guard / 隐私设备守护
+        - Network Speed Test / 网络测速
+        - Menu Bar Monitor / 菜单栏监控
+        - Install, build, or packaging / 安装与构建
+        - Other / 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened? / 发生了什么
+      description: A clear description of the bug, and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      placeholder: |
+        1. Open MacBreeze and click Smart Scan
+        2. Select the rule ...
+        3. Click Clean and observe ...
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: data_loss
+    attributes:
+      label: Data safety / 数据安全
+      options:
+        - label: Files were deleted or moved that should not have been / 有不该删除或移动的文件被处理了
+
+  - type: input
+    id: app_version
+    attributes:
+      label: MacBreeze version / 版本
+      placeholder: "e.g. v0.1.0 or a commit SHA"
+    validations:
+      required: true
+
+  - type: input
+    id: macos_version
+    attributes:
+      label: macOS version & chip / 系统与芯片
+      placeholder: "e.g. macOS 15.2 (Apple M3 Pro)"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: permissions
+    attributes:
+      label: Permissions / 权限
+      options:
+        - label: Full Disk Access is granted to MacBreeze / 已授予完全磁盘访问权限
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots / 日志或截图
+      description: Crash reports from Console.app, or screenshots. Remove personal paths or file names you do not want to share.
+      render: text

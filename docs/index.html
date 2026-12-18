@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>MacBreeze — 轻量、本地优先的 macOS 清理与菜单栏监控</title>
+  <meta name="description" content="MacBreeze 是免费开源的 macOS 系统清理与菜单栏监控工具：智能扫描、应用卸载、大文件、重复文件、相似照片、磁盘分析、启动项、隐私守护和网络测速。原生 Swift，不需要账号，默认不联网。" />
+  <link rel="canonical" href="https://xmllein.github.io/MacBreeze/" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://xmllein.github.io/MacBreeze/?lang=zh-CN" />
+  <link rel="alternate" hreflang="zh-Hant" href="https://xmllein.github.io/MacBreeze/?lang=zh-TW" />
+  <link rel="alternate" hreflang="en" href="https://xmllein.github.io/MacBreeze/?lang=en" />
+  <link rel="alternate" hreflang="x-default" href="https://xmllein.github.io/MacBreeze/" />
+  <meta name="theme-color" content="#0e9f9a" />
+  <meta property="og:title" content="MacBreeze — A light, local-first cleaner and menu bar monitor for macOS" />
+  <meta property="og:description" content="Free and open-source: Smart Scan, uninstaller, large and duplicate files, similar photos, space analyzer, startup items, privacy guard, and speed test. Native Swift, no account, offline by default." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://xmllein.github.io/MacBreeze/" />
+  <meta property="og:image" content="https://raw.githubusercontent.com/xmllein/MacBreeze/main/Apps/MainApp/Resources/AppIcon.png" />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" type="image/png" href="./app-icon.png" />
+  <link rel="apple-touch-icon" href="./app-icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="nav.skip">跳到正文</a>
+
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="#top" class="brand" aria-label="MacBreeze">
+        <img src="./app-icon.png" alt="" width="30" height="30" />
+        <span>MacBreeze</span>
+        <span class="brand-badge" data-version>v0.1.0</span>
+      </a>
+      <ul class="nav-links">
+        <li><a href="#features" data-i18n="nav.features">功能</a></li>
+        <li><a href="#safety" data-i18n="nav.safety">安全与隐私</a></li>
+        <li><a href="#architecture" data-i18n="nav.architecture">架构</a></li>
+        <li><a href="#faq" data-i18n="nav.faq">常见问题</a></li>
+        <li><a href="#download" data-i18n="nav.download">下载</a></li>
+      </ul>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" data-lang="zh-CN" aria-pressed="true">简</button>
+        <button type="button" data-lang="zh-TW" aria-pressed="false">繁</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="container">
+        <img class="hero-icon" src="./app-icon.png" alt="MacBreeze" width="112" height="112" />
+        <div class="pill" data-i18n="hero.pill">原生 Swift · macOS 13+ · 免费开源</div>
+        <h1><span data-i18n="hero.title1">让你的 Mac</span><br /><span class="accent" data-i18n="hero.title2">清爽又安心</span></h1>
+        <p class="lead" data-i18n="hero.lead">扫描缓存与残留、找出大文件和重复照片、实时看住 CPU 与内存。每次删除前都先列出明细，大部分内容进废纸篓，可以找回。不需要账号，默认不联网。</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" data-download href="https://github.com/xmllein/MacBreeze/releases/latest" data-i18n="hero.download">下载 macOS 版</a>
+          <a class="btn btn-ghost" href="https://github.com/xmllein/MacBreeze" data-i18n="hero.github">在 GitHub 查看源码</a>
+        </div>
+        <div class="brew">
+          <code id="brew-cmd">brew tap xmllein/macbreeze https://github.com/xmllein/MacBreeze &amp;&amp; brew install --cask macbreeze</code>
+          <button type="button" class="copy-btn" data-copy="#brew-cmd" data-i18n="hero.copy">复制</button>
+        </div>
+
+        <div class="metrics">
+          <div class="metric"><strong>12–25 MB</strong><span data-i18n="metrics.memory">菜单栏常驻内存</span></div>
+          <div class="metric"><strong>0</strong><span data-i18n="metrics.telemetry">遥测与账号</span></div>
+          <div class="metric"><strong>10</strong><span data-i18n="metrics.tools">项清理与系统工具</span></div>
+          <div class="metric"><strong>MIT</strong><span data-i18n="metrics.license">开源许可证</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block alt" id="features">
+      <div class="container">
+        <div class="section-head">
+          <h2 data-i18n="features.title">一个应用，管好存储与系统</h2>
+          <p data-i18n="features.subtitle">每项功能都是独立模块，先扫描、后确认，再动手。</p>
+        </div>
+        <div class="grid">
+          <article class="card"><div class="icon" aria-hidden="true">🧹</div><h3 data-i18n="f.scan.t">智能扫描</h3><p data-i18n="f.scan.d">按开放的 JSON 规则扫描系统缓存、日志、安装包、iOS 备份，以及 Xcode、VS Code、微信、浏览器等应用缓存。</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">🗑️</div><h3 data-i18n="f.uninstall.t">应用卸载</h3><p data-i18n="f.uninstall.d">连同偏好设置、缓存、容器和启动代理一起移到废纸篓；拖进废纸篓的应用也会提示清理残留。</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">📦</div><h3 data-i18n="f.large.t">大文件</h3><p data-i18n="f.large.d">找出 50 MB 以上的文件并按类型分类，挑出不再需要的。</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">🪞</div><h3 data-i18n="f.dup.t">重复文件</h3><p data-i18n="f.dup.d">大小、首尾抽样、完整 SHA-256 三步校验，只把内容完全相同的文件归为一组。</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">🖼️</div><h3 data-i18n="f.photo.t">相似照片</h3><p data-i18n="f.photo.d">离线感知哈希分组连拍与近似照片，按清晰度推荐保留哪一张。</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">🗂️</div><h3 data-i18n="f.space.t">磁盘空间分析</h3><p data-i18n="f.space.d">逐层展开目录，看清空间都去了哪里。</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">⏻</div><h3 data-i18n="f.startup.t">开机启动项</h3><p data-i18n="f.startup.d">查看启动代理与守护进程，停用或移除不需要的用户级启动项。</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">🛡️</div><h3 data-i18n="f.privacy.t">隐私设备守护</h3><p data-i18n="f.privacy.d">摄像头、麦克风或屏幕录制被占用时立即提醒，并提示可能在使用的应用。</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">📶</div><h3 data-i18n="f.speed.t">网络测速</h3><p data-i18n="f.speed.d">延迟、抖动、下载与上传速度，并保留历史记录。</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">📊</div><h3 data-i18n="f.menubar.t">菜单栏监控</h3><p data-i18n="f.menubar.d">CPU、内存压力、网速、磁盘、温度与风扇、高占用进程，一眼看全。</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="safety">
+      <div class="container split">
+        <div>
+          <div class="section-head" style="text-align:left;margin:0 0 24px">
+            <h2 data-i18n="safety.title">删得放心</h2>
+            <p data-i18n="safety.subtitle">清理工具最重要的是不删错东西。</p>
+          </div>
+          <ul class="checklist">
+            <li><div><strong data-i18n="safety.preview.t">先看明细，再确认</strong><span data-i18n="safety.preview.d">扫描结果逐项列出，“建议清理”才默认勾选。</span></div></li>
+            <li><div><strong data-i18n="safety.trash.t">优先进废纸篓</strong><span data-i18n="safety.trash.d">卸载残留、大文件、重复文件、相似照片都移到废纸篓，可以找回。</span></div></li>
+            <li><div><strong data-i18n="safety.guard.t">路径安全检查</strong><span data-i18n="safety.guard.d">系统目录、主目录本身，以及桌面、文稿、下载等顶层文件夹一律拒绝删除。</span></div></li>
+            <li><div><strong data-i18n="safety.exact.t">只删规则命中的内容</strong><span data-i18n="safety.exact.d">按扩展名清理时逐个删除匹配文件，排除的子目录原样保留。</span></div></li>
+          </ul>
+        </div>
+        <div>
+          <div class="section-head" style="text-align:left;margin:0 0 24px">
+            <h2 data-i18n="privacy.title">默认不联网</h2>
+            <p data-i18n="privacy.subtitle">你的文件列表只留在你的 Mac 上。</p>
+          </div>
+          <ul class="checklist">
+            <li><div><strong data-i18n="privacy.noaccount.t">没有账号、遥测和统计</strong><span data-i18n="privacy.noaccount.d">不收集任何使用数据。</span></div></li>
+            <li><div><strong data-i18n="privacy.network.t">唯一的网络请求：你点击的测速</strong><span data-i18n="privacy.network.d">测速时连接 Cloudflare 与 Apple 的测速地址，不上传个人数据。</span></div></li>
+            <li><div><strong data-i18n="privacy.local.t">设置与规则存在本机</strong><span data-i18n="privacy.local.d">随时可以在“偏好设置与权限”中查看和修改。</span></div></li>
+          </ul>
+          <p style="margin-top:20px"><a href="./privacy.html" data-i18n="privacy.link">阅读完整隐私政策 →</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block alt" id="architecture">
+      <div class="container split">
+        <div>
+          <div class="section-head" style="text-align:left;margin:0 0 16px">
+            <h2 data-i18n="arch.title">三进程，轻量常驻</h2>
+            <p data-i18n="arch.subtitle">参考 lemon-cleaner、Stats 与 Pearcleaner 的设计：只有菜单栏组件常驻，主窗口关掉就退出，需要 root 的操作交给按需启动的特权助手。</p>
+          </div>
+          <p data-i18n-html="arch.detail">每项功能是独立的 Swift 模块（<code>*Kit</code>），只依赖公共的 <code>CoreKit</code>，各自有单元测试。目录扫描基于 POSIX <code>fts_open</code>，系统指标直接读取 Mach、BSD 与 IOKit 接口。</p>
+          <p><a href="https://github.com/xmllein/MacBreeze/blob/main/docs/ARCHITECTURE.md" data-i18n="arch.link">查看架构文档 →</a></p>
+        </div>
+        <div class="arch" aria-label="Architecture">
+          <div class="proc"><b>MenuBarAgent</b> <small data-i18n="arch.agent">菜单栏监控 · 常驻约 12–25 MB</small></div>
+          <div class="arrow" data-i18n="arch.arrow1">↓ 按需打开</div>
+          <div class="proc"><b>MacBreeze</b> <small data-i18n="arch.main">主窗口 · 关闭即退出，不占内存</small></div>
+          <div class="arrow" data-i18n="arch.arrow2">↓ XPC（按需）</div>
+          <div class="proc"><b>PrivilegedHelper</b> <small data-i18n="arch.helper">root 助手 · 白名单路径 · 空闲 30 秒退出</small></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="faq">
+      <div class="container">
+        <div class="section-head"><h2 data-i18n="faq.title">常见问题</h2></div>
+        <div class="faq">
+          <details><summary data-i18n="faq.q1">需要开启“完全磁盘访问权限”吗？</summary><p data-i18n="faq.a1">建议开启。没有它，macOS 会挡住部分缓存和容器目录，扫描会跳过这些位置，其余功能照常可用。</p></details>
+          <details><summary data-i18n="faq.q2">智能扫描清理的东西还能找回吗？</summary><p data-i18n="faq.a2">智能扫描清理的是缓存和日志，直接删除，不进废纸篓；应用会在需要时重新生成它们。“谨慎清理”项（废纸篓、下载目录安装包、iOS 备份）默认不勾选，请确认后再选。</p></details>
+          <details><summary data-i18n="faq.q3">为什么系统诊断日志显示“未就绪”？</summary><p data-i18n="faq.a3">清理系统级目录需要特权助手，它默认不安装。到“偏好设置与权限”点击“安装助手”，并在“系统设置 → 通用 → 登录项”中允许即可；未安装时这些项会跳过，其他清理不受影响。</p></details>
+          <details><summary data-i18n="faq.q4">能自己添加清理规则吗？</summary><p data-i18n-html="faq.a4">可以。把规则 JSON 放进 <code>~/Library/Application Support/MacBreeze/rules/</code> 即可在本机生效；也欢迎提交到仓库让大家都能用，格式见 CONTRIBUTING.md。</p></details>
+          <details><summary data-i18n="faq.q5">支持 Intel Mac 吗？</summary><p data-i18n="faq.a5">支持。下载 universal 版即可在 Apple Silicon 和 Intel Mac 上运行，需要 macOS 13 或更高版本。</p></details>
+        </div>
+      </div>
+    </section>
+
+    <section class="block alt download" id="download">
+      <div class="container">
+        <div class="section-head">
+          <h2 data-i18n="download.title">免费下载 MacBreeze</h2>
+          <p data-i18n="download.subtitle">Apple Silicon 与 Intel 通用，开源免费。</p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" data-download href="https://github.com/xmllein/MacBreeze/releases/latest" data-i18n="download.button">下载最新版本</a>
+          <a class="btn btn-ghost" href="https://github.com/xmllein/MacBreeze/blob/main/CHANGELOG.md" data-i18n="download.changelog">更新记录</a>
+        </div>
+        <p class="req" data-i18n="download.req">需要 macOS 13 Ventura 或更高版本</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>© 2026 MacBreeze Contributors · MIT License</span>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="https://github.com/xmllein/MacBreeze">GitHub</a>
+        <a href="./privacy.html" data-i18n="footer.privacy">隐私政策</a>
+        <a href="https://github.com/xmllein/MacBreeze/issues" data-i18n="footer.issues">反馈问题</a>
+        <a href="https://github.com/xmllein/MacBreeze/blob/main/SECURITY.md" data-i18n="footer.security">安全</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

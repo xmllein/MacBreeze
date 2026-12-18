@@ -350,7 +350,8 @@ struct NetworkSpeedTestView: View {
     private var speedometerGauge: some View {
         let displayMbps = displayedSpeedMbps
         // Logarithmic normalization up to 1000 Mbps so 10-500 Mbps looks responsive
-        let normalized = min(1.0, max(0.0, log10(1.0 + displayMbps) / log10(1001.0)))
+        let normalized: Double = min(1.0, max(0.0, log10(1.0 + displayMbps) / log10(1001.0)))
+        let progressEnd: CGFloat = 0.14 + 0.72 * CGFloat(normalized)
         let activeColor: Color = {
             switch viewModel.progress.phase {
             case .uploading: return .blue
@@ -367,42 +368,19 @@ struct NetworkSpeedTestView: View {
         ]
 
         return GeometryReader { geo in
-            let size = min(geo.size.width, geo.size.height)
+            let size: CGFloat = min(geo.size.width, geo.size.height)
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2 + 6)
-            let ringDiameter = size - 38
-            let tickRadius = ringDiameter / 2 + 12
-            let labelRadius = ringDiameter / 2 + 23
+            let ringDiameter: CGFloat = size - 38
+            let labelRadius: CGFloat = ringDiameter / 2 + 23
 
             ZStack {
                 // Radial Scale Ticks & Labels
                 ForEach(0..<25, id: \.self) { idx in
-                    let frac = Double(idx) / 24.0
-                    let angleDeg = 140.4 + frac * 259.2 // matches trim(0.14...0.86) rotated 90°
-                    let rad = angleDeg * .pi / 180.0
-                    let isMajor = idx % 6 == 0
-                    let innerR = ringDiameter / 2 + 4
-                    let outerR = isMajor ? tickRadius : (ringDiameter / 2 + 8)
-                    Path { p in
-                        p.move(to: CGPoint(x: center.x + cos(rad) * innerR, y: center.y + sin(rad) * innerR))
-                        p.addLine(to: CGPoint(x: center.x + cos(rad) * outerR, y: center.y + sin(rad) * outerR))
-                    }
-                    .stroke(
-                        frac <= normalized ? activeColor.opacity(0.75) : Color.primary.opacity(isMajor ? 0.22 : 0.10),
-                        lineWidth: isMajor ? 1.5 : 1.0
-                    )
+                    gaugeTick(index: idx, center: center, ringDiameter: ringDiameter, normalized: normalized, activeColor: activeColor)
                 }
 
                 ForEach(scaleMarks, id: \.label) { mark in
-                    let frac = log10(1.0 + mark.mbps) / log10(1001.0)
-                    let angleDeg = 140.4 + frac * 259.2
-                    let rad = angleDeg * .pi / 180.0
-                    Text(mark.label)
-                        .font(.system(size: 8.5, weight: .medium, design: .rounded))
-                        .foregroundColor(.secondary.opacity(0.85))
-                        .position(
-                            x: center.x + cos(rad) * labelRadius,
-                            y: center.y + sin(rad) * labelRadius
-                        )
+                    gaugeLabel(mark.label, mbps: mark.mbps, center: center, radius: labelRadius)
                 }
 
                 // Track & Progress Arc
@@ -414,7 +392,7 @@ struct NetworkSpeedTestView: View {
                     .position(center)
 
                 Circle()
-                    .trim(from: 0.14, to: 0.14 + 0.72 * normalized)
+                    .trim(from: 0.14, to: progressEnd)
                     .stroke(
                         LinearGradient(colors: [activeColor.opacity(0.72), activeColor], startPoint: .leading, endPoint: .trailing),
                         style: StrokeStyle(lineWidth: 13, lineCap: .round)
@@ -443,6 +421,58 @@ struct NetworkSpeedTestView: View {
                 .position(center)
             }
         }
+    }
+
+    // MARK: Gauge geometry
+    // Kept out of the GeometryReader closure: mixed Double/CGFloat arithmetic inline there is too
+    // slow for the type checker.
+
+    /// Angle of a point on the gauge arc; matches trim(0.14...0.86) rotated 90°.
+    private static func gaugeAngleRadians(forFraction fraction: Double) -> CGFloat {
+        let degrees: Double = 140.4 + fraction * 259.2
+        return CGFloat(degrees * Double.pi / 180.0)
+    }
+
+    private static func gaugePoint(center: CGPoint, angle: CGFloat, radius: CGFloat) -> CGPoint {
+        let dx: CGFloat = cos(angle) * radius
+        let dy: CGFloat = sin(angle) * radius
+        return CGPoint(x: center.x + dx, y: center.y + dy)
+    }
+
+    private func gaugeTick(
+        index: Int,
+        center: CGPoint,
+        ringDiameter: CGFloat,
+        normalized: Double,
+        activeColor: Color
+    ) -> some View {
+        let fraction: Double = Double(index) / 24.0
+        let angle: CGFloat = Self.gaugeAngleRadians(forFraction: fraction)
+        let isMajor: Bool = index % 6 == 0
+        let radius: CGFloat = ringDiameter / 2
+        let innerR: CGFloat = radius + 4
+        let outerR: CGFloat = isMajor ? radius + 12 : radius + 8
+        let start: CGPoint = Self.gaugePoint(center: center, angle: angle, radius: innerR)
+        let end: CGPoint = Self.gaugePoint(center: center, angle: angle, radius: outerR)
+        let color: Color = fraction <= normalized
+            ? activeColor.opacity(0.75)
+            : Color.primary.opacity(isMajor ? 0.22 : 0.10)
+        let lineWidth: CGFloat = isMajor ? 1.5 : 1.0
+
+        return Path { p in
+            p.move(to: start)
+            p.addLine(to: end)
+        }
+        .stroke(color, lineWidth: lineWidth)
+    }
+
+    private func gaugeLabel(_ label: String, mbps: Double, center: CGPoint, radius: CGFloat) -> some View {
+        let fraction: Double = log10(1.0 + mbps) / log10(1001.0)
+        let point: CGPoint = Self.gaugePoint(center: center, angle: Self.gaugeAngleRadians(forFraction: fraction), radius: radius)
+        return Text(label)
+            .font(.system(size: 8.5, weight: .medium, design: .rounded))
+            .foregroundColor(.secondary.opacity(0.85))
+            .position(point)
     }
 
     private var displayedSpeedMbps: Double {

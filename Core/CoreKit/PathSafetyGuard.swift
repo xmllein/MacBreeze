@@ -40,9 +40,15 @@ public enum PathSafetyGuard {
             || (!userTmp.isEmpty && normalized.hasPrefix(userTmp + "/"))
     }
 
-    public static func isSafePrivilegedPath(_ path: String) -> Bool {
-        let normalized = (path as NSString).standardizingPath
-        return privilegedAllowedPrefixes.contains { normalized.hasPrefix($0) }
+    /// Lexical check for root-level deletion: `path` must be absolute, contain no `.` or `..`
+    /// components, and lie strictly below one of `allowedPrefixes` (or below that prefix's
+    /// canonical form, e.g. `/private/var/...` for `/var/...`).
+    ///
+    /// This does not look at the file system. The privileged helper also calls
+    /// `PrivilegedPathValidator.resolve`, which refuses symlinked components.
+    public static func isSafePrivilegedPath(_ path: String, allowedPrefixes: [String] = privilegedAllowedPrefixes) -> Bool {
+        guard let components = PrivilegedPathValidator.lexicalComponents(of: path) else { return false }
+        return PrivilegedPathValidator.matchAllowedRoot(components, allowedPrefixes: allowedPrefixes) != nil
     }
 
     /// Guard for uninstalling third-party `.app` bundles from `/Applications` or `~/Applications`.
