@@ -149,6 +149,116 @@ public enum FastDirectoryWalker {
         return WalkSummary(totalBytes: totalBytes, fileCount: fileCount, topEntries: topEntries)
     }
 
+    /// Returns the minimal set of paths whose removal deletes exactly the files `scanDirectory`
+    /// counts for the same arguments, and nothing else.
+    ///
+    /// - With `onlyExtensions`, every matching file is returned individually, so a folder that merely
+    ///   contains a matching file is never removed as a whole.
+    /// - With `excludeSubpaths`, a directory that is an ancestor of an excluded subpath is descended into
+    ///   instead of being returned, so nested exclusions (e.g. `Google/Chrome`) survive.
+    /// - Symlinks inside the root are returned as themselves and never followed.
+    public static func deletionTargets(
+        at rootPath: String,
+        excludeSubpaths: Set<String> = [],
+        onlyExtensions: Set<String>? = nil
+    ) -> [ScannedEntry] {
+        let root = rootPath.count > 1 && rootPath.hasSuffix("/") ? String(rootPath.dropLast()) : rootPath
+        var st = stat()
+        guard lstat(root, &st) == 0 else { return [] }
+
+        let extFilter = onlyExtensions.flatMap { $0.isEmpty ? nil : $0 }
+        let rootType = st.st_mode & S_IFMT
+
+        if rootType != S_IFDIR {
+            // A rule root that is itself a symlink is left alone, as before.
+            guard rootType == S_IFREG else { return [] }
+            if let extFilter, !extFilter.contains((root as NSString).pathExtension.lowercased()) {
+                return []
+            }
+            return [ScannedEntry(path: root, sizeBytes: diskSize(from: st), isDirectory: false)]
+        }
+
+        if let extFilter {
+            return matchingFiles(under: root, excludeSubpaths: excludeSubpaths, onlyExtensions: extFilter)
+        }
+
+        var targets: [ScannedEntry] = []
+        collectWholeTargets(in: root, relativePrefix: "", excludeSubpaths: excludeSubpaths, into: &targets)
+        return targets
+    }
+
+    /// Walks `directory` and returns each child as a whole-removal target, descending only into
+    /// children that contain an excluded subpath.
+    private static func collectWholeTargets(
+        in directory: String,
+        relativePrefix: String,
+        excludeSubpaths: Set<String>,
+        into targets: inout [ScannedEntry]
+    ) {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return }
+
+        for name in names.sorted() {
+            let rel = relativePrefix.isEmpty ? name : relativePrefix + "/" + name
+            if excludeSubpaths.contains(rel) { continue }
+
+            let childPath = directory + "/" + name
+            var st = stat()
+            guard lstat(childPath, &st) == 0 else { continue }
+            let isRealDirectory = (st.st_mode & S_IFMT) == S_IFDIR
+
+            if isRealDirectory, excludeSubpaths.contains(where: { $0.hasPrefix(rel + "/") }) {
+                collectWholeTargets(in: childPath, relativePrefix: rel, excludeSubpaths: excludeSubpaths, into: &targets)
+                continue
+            }
+
+            let walk = scanDirectory(at: childPath, maxTopEntries: 0)
+            guard walk.fileCount > 0 else { continue }
+            targets.append(ScannedEntry(path: childPath, sizeBytes: walk.totalBytes, isDirectory: isRealDirectory))
+        }
+    }
+
+    /// Returns every file or symlink under `root` whose extension is in `onlyExtensions`,
+    /// honoring the same directory exclusions as `scanDirectory`.
+    private static func matchingFiles(
+        under root: String,
+        excludeSubpaths: Set<String>,
+        onlyExtensions: Set<String>
+    ) -> [ScannedEntry] {
+        let rootPrefixLen = root.utf8.count
+        let cPath = strdup(root)
+        defer { free(cPath) }
+        var paths: [UnsafeMutablePointer<CChar>?] = [cPath, nil]
+
+        guard let fts = fts_open(&paths, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return [] }
+        defer { fts_close(fts) }
+
+        var targets: [ScannedEntry] = []
+        while let entryPtr = fts_read(fts) {
+            let entry = entryPtr.pointee
+            let info = Int32(entry.fts_info)
+            guard let pathPtr = entry.fts_path else { continue }
+            let fullPath = String(cString: pathPtr)
+
+            if info == FTS_D {
+                if entry.fts_level >= 1, !excludeSubpaths.isEmpty, fullPath.utf8.count > rootPrefixLen + 1 {
+                    let relStart = fullPath.utf8.index(fullPath.utf8.startIndex, offsetBy: rootPrefixLen + 1)
+                    if excludeSubpaths.contains(String(fullPath[relStart...])) {
+                        fts_set(fts, entryPtr, FTS_SKIP)
+                    }
+                }
+                continue
+            }
+
+            guard info == FTS_F || info == FTS_SL || info == FTS_SLNONE,
+                  let statPtr = entry.fts_statp,
+                  onlyExtensions.contains((fullPath as NSString).pathExtension.lowercased()) else {
+                continue
+            }
+            targets.append(ScannedEntry(path: fullPath, sizeBytes: diskSize(from: statPtr.pointee), isDirectory: false))
+        }
+        return targets
+    }
+
     @inline(__always)
     private static func diskSize(from st: stat) -> UInt64 {
         let allocated = UInt64(max(0, st.st_blocks)) * 512

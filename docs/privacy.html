@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>隐私政策 Privacy Policy — MacBreeze</title>
+  <meta name="description" content="MacBreeze 不收集任何数据：没有账号、遥测和统计，扫描与清理都在你的 Mac 上完成。MacBreeze collects no data." />
+  <link rel="canonical" href="https://xmllein.github.io/MacBreeze/privacy.html" />
+  <link rel="icon" type="image/png" href="./app-icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="./" class="brand" aria-label="MacBreeze">
+        <img src="./app-icon.png" alt="" width="30" height="30" />
+        <span>MacBreeze</span>
+      </a>
+      <ul class="nav-links">
+        <li><a href="#zh">中文</a></li>
+        <li><a href="#en">English</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main class="container">
+    <article class="doc" id="zh" lang="zh-CN">
+      <h1>隐私政策</h1>
+      <p class="updated">最后更新：2026 年 12 月 18 日</p>
+
+      <p>MacBreeze 是在你的 Mac 上运行的开源清理与监控工具。我们不运营服务器，<strong>不收集、不存储、不出售任何个人数据</strong>。</p>
+
+      <h2>我们不收集的内容</h2>
+      <ul>
+        <li>没有账号、登录或注册。</li>
+        <li>没有遥测、崩溃上报、使用统计或广告标识符。</li>
+        <li>扫描到的文件列表、路径、大小和清理记录都不会离开你的 Mac。</li>
+      </ul>
+
+      <h2>网络访问</h2>
+      <p>只有你主动点击“网络测速”时，MacBreeze 才会联网：</p>
+      <table>
+        <thead><tr><th>地址</th><th>用途</th><th>发送的内容</th></tr></thead>
+        <tbody>
+          <tr><td><code>speed.cloudflare.com</code></td><td>测量下载、上传速度与延迟</td><td>测速用的随机数据，不含个人信息</td></tr>
+          <tr><td><code>www.apple.com</code></td><td>测量延迟</td><td>一次普通的网页请求</td></tr>
+        </tbody>
+      </table>
+      <p>和任何网络请求一样，这些服务能看到你的 IP 地址，适用它们各自的隐私政策。</p>
+
+      <h2>保存在本机的数据</h2>
+      <table>
+        <thead><tr><th>位置</th><th>内容</th></tr></thead>
+        <tbody>
+          <tr><td><code>~/Library/Preferences/com.macbreeze.*.plist</code></td><td>菜单栏显示设置、隐私守护设置与事件记录、测速历史</td></tr>
+          <tr><td><code>~/Library/Application Support/MacBreeze/rules/</code></td><td>你自己添加的清理规则（可选）</td></tr>
+        </tbody>
+      </table>
+      <p>卸载 MacBreeze 时删除这些文件即可清除全部数据；通过 Homebrew 安装时，<code>brew uninstall --zap --cask macbreeze</code> 会一并删除。</p>
+
+      <h2>系统权限</h2>
+      <ul>
+        <li><strong>完全磁盘访问权限</strong>：只用于扫描受 macOS 保护的缓存与容器目录，结果只在本机显示。</li>
+        <li><strong>隐私设备守护</strong>只读取系统报告的“摄像头、麦克风、屏幕录制是否正在使用”，不会访问画面或声音内容。</li>
+      </ul>
+
+      <h2>联系我们</h2>
+      <p>对隐私有疑问，请在 <a href="https://github.com/xmllein/MacBreeze/issues">GitHub Issues</a> 提出；安全问题请按 <a href="https://github.com/xmllein/MacBreeze/blob/main/SECURITY.md">SECURITY.md</a> 私下报告。</p>
+    </article>
+
+    <article class="doc" id="en" lang="en" style="padding-top:0">
+      <h1>Privacy Policy</h1>
+      <p class="updated">Last updated: December 18, 2026</p>
+
+      <p>MacBreeze is an open-source cleaner and monitor that runs on your Mac. We run no servers and <strong>do not collect, store, or sell any personal data</strong>.</p>
+
+      <h2>What we do not collect</h2>
+      <ul>
+        <li>No accounts, sign-in, or registration.</li>
+        <li>No telemetry, crash reporting, usage analytics, or advertising identifiers.</li>
+        <li>File lists, paths, sizes, and cleanup history never leave your Mac.</li>
+      </ul>
+
+      <h2>Network access</h2>
+      <p>MacBreeze goes online only when you start a speed test:</p>
+      <table>
+        <thead><tr><th>Host</th><th>Purpose</th><th>What is sent</th></tr></thead>
+        <tbody>
+          <tr><td><code>speed.cloudflare.com</code></td><td>Download and upload speed, latency</td><td>Random test data, nothing personal</td></tr>
+          <tr><td><code>www.apple.com</code></td><td>Latency</td><td>An ordinary web request</td></tr>
+        </tbody>
+      </table>
+      <p>As with any network request, these services see your IP address, under their own privacy policies.</p>
+
+      <h2>Data stored on your Mac</h2>
+      <table>
+        <thead><tr><th>Location</th><th>Contents</th></tr></thead>
+        <tbody>
+          <tr><td><code>~/Library/Preferences/com.macbreeze.*.plist</code></td><td>Menu bar display settings, privacy guard settings and event log, speed test history</td></tr>
+          <tr><td><code>~/Library/Application Support/MacBreeze/rules/</code></td><td>Cleanup rules you added yourself (optional)</td></tr>
+        </tbody>
+      </table>
+      <p>Delete these files to remove all data when you uninstall MacBreeze. With Homebrew, <code>brew uninstall --zap --cask macbreeze</code> removes them too.</p>
+
+      <h2>System permissions</h2>
+      <ul>
+        <li><strong>Full Disk Access</strong> is used only to scan cache and container folders that macOS protects; results are shown only on your Mac.</li>
+        <li><strong>Privacy Guard</strong> reads only whether the system reports the camera, microphone, or screen recording as in use. It never accesses images or audio.</li>
+      </ul>
+
+      <h2>Contact</h2>
+      <p>Questions about privacy: <a href="https://github.com/xmllein/MacBreeze/issues">GitHub Issues</a>. Security issues: report privately as described in <a href="https://github.com/xmllein/MacBreeze/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>© 2026 MacBreeze Contributors · MIT License</span>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="./">MacBreeze</a>
+        <a href="https://github.com/xmllein/MacBreeze">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

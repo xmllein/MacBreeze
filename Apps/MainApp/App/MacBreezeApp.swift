@@ -1,4 +1,5 @@
 import AppKit
+import CoreKit
 import Darwin
 import ImageIO
 import QuickLookUI
@@ -9,7 +10,8 @@ enum AppIconLoader {
     /// full-resolution PNG/ImageIO caches in memory.
     @MainActor
     static let heroIconImage: NSImage? = {
-        guard let url = Bundle.module.url(forResource: "AppIcon", withExtension: "png") as CFURL?,
+        let resources = ResourceBundleLocator.packagedBundle(named: "MacBreeze_MainApp") ?? .module
+        guard let url = resources.url(forResource: "AppIcon", withExtension: "png") as CFURL?,
               let source = CGImageSourceCreateWithURL(url, [kCGImageSourceShouldCache: false] as CFDictionary)
         else {
             return nil

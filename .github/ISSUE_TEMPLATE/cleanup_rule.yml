@@ -1,0 +1,59 @@
+name: Cleanup Rule / 清理规则
+description: Suggest a cache or junk location for Smart Scan to clean, or report a rule that removes too much
+title: "[Rule]: "
+labels: ["cleanup-rule"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Rules live in `Modules/JunkCleanKit/Resources/rules/` as JSON. You can test one locally, without rebuilding, by placing a `.json` file in `~/Library/Application Support/MacBreeze/rules/`. See CONTRIBUTING.md.
+        规则是 `Modules/JunkCleanKit/Resources/rules/` 下的 JSON 文件；把 `.json` 放进 `~/Library/Application Support/MacBreeze/rules/` 即可在本机试用，无需重新编译。
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Request type / 类型
+      options:
+        - New rule / 新增规则
+        - A rule removes too much / 规则清理范围过大
+        - A rule misses files / 规则漏掉文件
+    validations:
+      required: true
+
+  - type: input
+    id: app
+    attributes:
+      label: App or system component / 应用或系统组件
+      placeholder: "e.g. JetBrains IDEs, Telegram, Xcode"
+    validations:
+      required: true
+
+  - type: textarea
+    id: paths
+    attributes:
+      label: Paths / 路径
+      description: One per line, starting with `~/` for your home folder. Note anything inside them that must be kept.
+      placeholder: |
+        ~/Library/Caches/JetBrains
+        keep: ~/Library/Caches/JetBrains/<IDE>/index (rebuild is slow)
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: safety
+    attributes:
+      label: What happens after deleting it? / 删除后的影响
+      description: Does the app rebuild it on its own? Is any user data, setting, or login lost?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Suggested risk level / 建议风险等级
+      options:
+        - recommended (safe to select by default / 默认勾选)
+        - cautious (user decides / 需用户确认)
+    validations:
+      required: true

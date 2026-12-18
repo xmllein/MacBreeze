@@ -6,6 +6,11 @@ import Foundation
 public enum RuleLoader {
     private static let builtInRuleFiles = ["system", "apps", "browsers"]
 
+    /// The bundle holding `rules/`: the copy inside the packaged `.app`, else SwiftPM's `Bundle.module`.
+    private static var rulesBundle: Bundle {
+        ResourceBundleLocator.packagedBundle(named: "MacBreeze_JunkCleanKit") ?? .module
+    }
+
     public static var userRulesDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/MacBreeze/rules", isDirectory: true)
@@ -15,9 +20,10 @@ public enum RuleLoader {
         var orderedRules: [CleanerRule] = []
         var indexByID: [String: Int] = [:]
 
+        let resources = rulesBundle
         for name in builtInRuleFiles {
-            guard let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "rules")
-                ?? Bundle.module.url(forResource: name, withExtension: "json") else {
+            guard let url = resources.url(forResource: name, withExtension: "json", subdirectory: "rules")
+                ?? resources.url(forResource: name, withExtension: "json") else {
                 throw NSError(
                     domain: "RuleLoader",
                     code: 404,
