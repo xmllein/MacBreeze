@@ -14,6 +14,8 @@ Pure Swift, three processes, about 12–25 MB for the menu bar part, and nothing
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Local-first](https://img.shields.io/badge/Privacy-Local--first-2EA44F)](#privacy--safety)
 
+**[Website](https://xmllein.github.io/MacBreeze/)** · [Download](https://github.com/xmllein/MacBreeze/releases/latest) · [Privacy](https://xmllein.github.io/MacBreeze/privacy.html)
+
 **English** | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md)
 
 </div>
