@@ -147,7 +147,7 @@
         <div class="faq">
           <details><summary data-i18n="faq.q1">需要开启“完全磁盘访问权限”吗？</summary><p data-i18n="faq.a1">建议开启。没有它，macOS 会挡住部分缓存和容器目录，扫描会跳过这些位置，其余功能照常可用。</p></details>
           <details><summary data-i18n="faq.q2">智能扫描清理的东西还能找回吗？</summary><p data-i18n="faq.a2">智能扫描清理的是缓存和日志，直接删除，不进废纸篓；应用会在需要时重新生成它们。“谨慎清理”项（废纸篓、下载目录安装包、iOS 备份）默认不勾选，请确认后再选。</p></details>
-          <details><summary data-i18n="faq.q3">为什么系统诊断日志显示“未就绪”？</summary><p data-i18n="faq.a3">清理系统级目录需要特权助手，当前版本还没有自动安装它。这些项会跳过，其他清理不受影响。</p></details>
+          <details><summary data-i18n="faq.q3">为什么系统诊断日志显示“未就绪”？</summary><p data-i18n="faq.a3">清理系统级目录需要特权助手，它默认不安装。到“偏好设置与权限”点击“安装助手”，并在“系统设置 → 通用 → 登录项”中允许即可；未安装时这些项会跳过，其他清理不受影响。</p></details>
           <details><summary data-i18n="faq.q4">能自己添加清理规则吗？</summary><p data-i18n-html="faq.a4">可以。把规则 JSON 放进 <code>~/Library/Application Support/MacBreeze/rules/</code> 即可在本机生效；也欢迎提交到仓库让大家都能用，格式见 CONTRIBUTING.md。</p></details>
           <details><summary data-i18n="faq.q5">支持 Intel Mac 吗？</summary><p data-i18n="faq.a5">支持。下载 universal 版即可在 Apple Silicon 和 Intel Mac 上运行，需要 macOS 13 或更高版本。</p></details>
         </div>

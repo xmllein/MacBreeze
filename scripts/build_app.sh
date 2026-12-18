@@ -21,6 +21,7 @@ set -euo pipefail
 #   MacBreeze.app/Contents/MacOS/MacBreeze                                   MainApp
 #   MacBreeze.app/Contents/Library/LoginItems/MenuBarAgent.app               MenuBarAgent
 #   MacBreeze.app/Contents/Library/LaunchServices/com.macbreeze.helper       PrivilegedHelper
+#   MacBreeze.app/Contents/Library/LaunchDaemons/com.macbreeze.helper.plist  launchd plist for SMAppService
 #   MacBreeze.app/Contents/Resources/*.bundle                                SwiftPM resources (rules, icon)
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -36,6 +37,7 @@ SIGN_IDENTITY="${MACBREEZE_CODESIGN_IDENTITY:--}"
 
 MAIN_PLIST_SRC="$ROOT_DIR/assets/macos/Info.plist"
 AGENT_PLIST_SRC="$ROOT_DIR/assets/macos/MenuBarAgent-Info.plist"
+DAEMON_PLIST_SRC="$ROOT_DIR/assets/macos/${HELPER_ID}.plist"
 ICON_SRC="$ROOT_DIR/Apps/MainApp/Resources/AppIcon.png"
 
 PLIST_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$MAIN_PLIST_SRC")"
@@ -45,6 +47,7 @@ VERSION="${RAW_VERSION#v}"
 APP_BUNDLE="$DIST_DIR/${APP_NAME}.app"
 AGENT_BUNDLE="$APP_BUNDLE/Contents/Library/LoginItems/MenuBarAgent.app"
 HELPER_PATH="$APP_BUNDLE/Contents/Library/LaunchServices/${HELPER_ID}"
+DAEMON_PLIST_PATH="$APP_BUNDLE/Contents/Library/LaunchDaemons/${HELPER_ID}.plist"
 
 case "$ARCH_MODE" in
   native)    ARCH_ARGS=() ;;
@@ -69,7 +72,8 @@ mkdir -p \
   "$APP_BUNDLE/Contents/Resources" \
   "$AGENT_BUNDLE/Contents/MacOS" \
   "$AGENT_BUNDLE/Contents/Resources" \
-  "$(dirname "$HELPER_PATH")"
+  "$(dirname "$HELPER_PATH")" \
+  "$(dirname "$DAEMON_PLIST_PATH")"
 
 cp "$BIN_DIR/MainApp" "$APP_BUNDLE/Contents/MacOS/${APP_NAME}"
 cp "$BIN_DIR/MenuBarAgent" "$AGENT_BUNDLE/Contents/MacOS/MenuBarAgent"
@@ -78,6 +82,10 @@ chmod +x "$APP_BUNDLE/Contents/MacOS/${APP_NAME}" "$AGENT_BUNDLE/Contents/MacOS/
 
 cp "$MAIN_PLIST_SRC" "$APP_BUNDLE/Contents/Info.plist"
 cp "$AGENT_PLIST_SRC" "$AGENT_BUNDLE/Contents/Info.plist"
+# MainApp registers the helper with SMAppService.daemon(plistName:), which reads this plist.
+# Its BundleProgram (relative to the .app) must match HELPER_PATH above.
+cp "$DAEMON_PLIST_SRC" "$DAEMON_PLIST_PATH"
+plutil -lint "$DAEMON_PLIST_PATH" >/dev/null
 for plist in "$APP_BUNDLE/Contents/Info.plist" "$AGENT_BUNDLE/Contents/Info.plist"; do
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "$plist"
 done
@@ -107,7 +115,10 @@ if [ -f "$ICON_SRC" ] && command -v iconutil >/dev/null 2>&1; then
   rm -rf "$ICONSET_TMP"
 fi
 
-# Sign from the inside out: helper, then the agent app, then the main app.
+# Sign from the inside out: helper, then the agent app, then the main app (which seals the
+# LaunchDaemons plist). The helper accepts XPC clients by these signing identifiers: with a real
+# identity, signed by the same team; ad-hoc, pinned to the cdhash of the bundled MainApp and
+# MenuBarAgent. So re-sign all three together, never one of them alone.
 echo "==> Signing with identity '${SIGN_IDENTITY}'..."
 if [ "$SIGN_IDENTITY" = "-" ]; then
   SIGN_ARGS=(--force --sign -)

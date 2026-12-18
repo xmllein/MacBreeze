@@ -77,7 +77,7 @@ How deletion is kept safe:
 - Every deletion goes through `PathSafetyGuard`, which refuses system folders, your home folder itself, and top-level folders such as Desktop, Documents, and Downloads.
 - Smart Scan deletes only what a rule matched: a rule limited to some file extensions deletes those files one by one, and excluded subfolders are kept. Smart Scan removes caches and logs **without** going through the Trash; every other feature uses the Trash by default.
 - Anything that needs root goes to a separate privileged helper (`PrivilegedHelper`) that accepts only allow-listed system cache and diagnostics paths and quits after 30 idle seconds.
-  > This version does not install the privileged helper yet, so *System Diagnostics Logs*, leftovers under `/Library`, and deep memory release show as not ready. Everything else works without it.
+  > The helper is optional and off by default. Install it from *Settings & Permissions* and allow it in *System Settings → General → Login Items*; until then *System Diagnostics Logs*, leftovers under `/Library`, and deep memory release show as not ready. It only accepts connections from MacBreeze's own signed apps and refuses paths that pass through symbolic links (details in [SECURITY.md](./SECURITY.md)).
 
 Report security issues privately as described in [SECURITY.md](./SECURITY.md).
 
@@ -88,7 +88,7 @@ Report security issues privately as described in [SECURITY.md](./SECURITY.md).
 | Permission | Needed for |
 | :--- | :--- |
 | **Full Disk Access** (recommended) | Scanning protected caches and containers under `~/Library`. Add MacBreeze in *System Settings → Privacy & Security → Full Disk Access*; the *Settings & Permissions* page shows the current status. Without it, some folders are skipped. |
-| **Administrator password** (optional) | Installing the privileged helper for system-level folders (not available yet). |
+| **Privileged helper** (optional) | Cleaning system-level caches and diagnostics and deep memory release. Click *Install helper* in *Settings & Permissions*, then turn MacBreeze on in *System Settings → General → Login Items* (macOS may ask for an administrator password). |
 
 ---
 

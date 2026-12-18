@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `assets/macos/Info.plist` and `assets/macos/MenuBarAgent-Info.plist` hold both bundles' metadata, and the version is set in one place.
 - Issue templates for bugs, feature requests, and cleanup rules; a pull request template; `SECURITY.md`; `CODE_OF_CONDUCT.md`.
 - README in English, Simplified Chinese, and Traditional Chinese, and a project website under `docs/` with a privacy page.
+- **Privileged helper can be installed.** *Settings & Permissions* registers it with `SMAppService` (macOS 13+) from a bundled launchd plist and shows when it is waiting for approval in *System Settings → Login Items*.
+
+### Security
+- The privileged helper accepts XPC connections only from MacBreeze's own apps, checked by code signature (same team and identifier; cdhash for ad-hoc builds).
+- The privileged helper refuses paths with `..` or with a symbolic link in any folder above the item, re-checks the `realpath` result against the allow-list, and deletes without following symlinks. It reports freed space recursively instead of the folder entry's size.
 
 ### Fixed
 - **Smart Scan no longer deletes files its rules leave out.** A rule limited to some file extensions (such as *Installers in Downloads*) removed the whole folder that held a matching file; it now removes only the matching files. Subfolders excluded by a rule (such as `Google/Chrome` inside the caches folder) are kept instead of being removed with their parent folder.

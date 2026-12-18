@@ -7,7 +7,8 @@ public enum XPCConstants {
 }
 
 /// XPC protocol exposed by the on-demand PrivilegedHelper daemon.
-/// Only whitelisted system paths are accepted by the daemon.
+/// The daemon accepts only clients that meet `HelperClientRequirement`, and only allow-listed
+/// paths that pass `PrivilegedPathValidator.resolve` (no `..`, no symlinked folders).
 @objc(PrivilegedHelperProtocol)
 public protocol PrivilegedHelperProtocol {
     func removeItems(atPaths paths: [String], withReply reply: @escaping @Sendable (Int64, String?) -> Void)

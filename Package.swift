@@ -175,6 +175,12 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
+            name: "XPCKitTests",
+            dependencies: ["XPCKit"],
+            path: "Tests/XPCKitTests",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .testTarget(
             name: "MonitorKitTests",
             dependencies: ["MonitorKit"],
             path: "Tests/MonitorKitTests",

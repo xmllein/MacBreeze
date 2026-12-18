@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var privacySettings: PrivacyGuardSettings = PrivacyGuardSettings.load()
     @State private var hasFullDiskAccess: Bool = SystemPermissionChecker.hasFullDiskAccess()
     @State private var statusBanner: String?
+    @StateObject private var helperManager = PrivilegedHelperManager()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -58,6 +59,10 @@ struct SettingsView: View {
         }
         .onAppear {
             refreshSystemStates()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            // The user may come back from System Settings → Login Items after approving the helper.
+            helperManager.refresh()
         }
     }
 
@@ -307,6 +312,8 @@ struct SettingsView: View {
                     )
             )
 
+            privilegedHelperRow
+
             // Quick Privacy Settings Links
             HStack(spacing: 8) {
                 Text("系统隐私快捷入口")
@@ -333,6 +340,95 @@ struct SettingsView: View {
         }
         .padding(14)
         .background(cardSurface)
+    }
+
+    // MARK: Privileged Helper Row
+
+    private var helperTint: Color {
+        switch helperManager.state {
+        case .enabled: return .green
+        case .requiresApproval, .notRegistered: return .orange
+        case .notBundled: return .secondary
+        case .failed: return .red
+        }
+    }
+
+    private var helperBadgeText: String {
+        switch helperManager.state {
+        case .enabled: return "已启用"
+        case .requiresApproval: return "等待批准"
+        case .notRegistered: return "未安装"
+        case .notBundled: return "不可用"
+        case .failed: return "安装失败"
+        }
+    }
+
+    private var helperDetailText: String {
+        switch helperManager.state {
+        case .enabled:
+            return "系统缓存、诊断日志与深度内存释放可用。助手只接受 MacBreeze 自身签名的连接，并拒绝经过符号链接的路径。"
+        case .requiresApproval:
+            return "已提交安装，请在「系统设置 → 通用 → 登录项」的「允许在后台」中打开 MacBreeze，然后回到此页。"
+        case .notRegistered:
+            return "可选。安装后才能清理 /Library/Caches、/Library/Logs/DiagnosticReports 与 /var/db/diagnostics，并深度释放内存。"
+        case .notBundled:
+            return "当前不是从打包的 MacBreeze.app 运行（例如 swift run），无法注册特权助手。"
+        case .failed(let message):
+            return "注册失败：\(message)"
+        }
+    }
+
+    private var privilegedHelperRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: helperManager.state == .enabled ? "checkmark.seal.fill" : "lock.trianglebadge.exclamationmark.fill")
+                .font(.system(size: 20))
+                .foregroundColor(helperTint)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("特权助手 (Privileged Helper)")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    ApplePillBadge(text: helperBadgeText, tint: helperTint)
+                }
+                Text(helperDetailText)
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer()
+
+            switch helperManager.state {
+            case .notRegistered, .failed:
+                Button("安装助手") { helperManager.register() }
+                    .font(.system(size: 11.5, weight: .medium))
+                    .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
+            case .requiresApproval:
+                HStack(spacing: 6) {
+                    Button("打开登录项") { helperManager.openLoginItemsSettings() }
+                        .font(.system(size: 11.5, weight: .medium))
+                        .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
+                    Button("取消安装") { helperManager.unregister() }
+                        .font(.system(size: 11.5, weight: .medium))
+                        .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
+                }
+            case .enabled:
+                Button("卸载助手") { helperManager.unregister() }
+                    .font(.system(size: 11.5, weight: .medium))
+                    .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
+            case .notBundled:
+                EmptyView()
+            }
+        }
+        .padding(11)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(helperTint.opacity(0.08))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(helperTint.opacity(0.22), lineWidth: 0.8)
+                )
+        )
     }
 
     // MARK: - 3. Guard & Alert Preferences
@@ -453,6 +549,7 @@ struct SettingsView: View {
         menuBarSettings = MenuBarDisplaySettings.load()
         privacySettings = PrivacyGuardSettings.load()
         hasFullDiskAccess = SystemPermissionChecker.hasFullDiskAccess()
+        helperManager.refresh()
         mainViewModel.refreshMenuBarAgentStatus()
     }
 

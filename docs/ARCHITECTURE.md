@@ -28,7 +28,7 @@ MacBreeze combines three proven macOS open-source design patterns into one pure 
 +--------------------------------------------------------------------+
 | Process C: PrivilegedHelper (root, 0 MB idle, 30 s auto-exit)      |
 |  - Allow-listed root path deletion and /usr/sbin/purge             |
-|  - Not installed by the app yet (see "Privileged helper status")   |
+|  - Registered by MainApp via SMAppService, user-approved           |
 +--------------------------------------------------------------------+
 ```
 
@@ -69,11 +69,12 @@ Apps/PrivilegedHelper ┘          │
 
 ### Privileged helper status
 
-The helper binary is bundled at `Contents/Library/LaunchServices/com.macbreeze.helper`, but nothing registers it with launchd yet, so root-only items report that the helper is not ready. Shipping it needs:
+The helper is optional and off until the user installs it from *Settings & Permissions*.
 
-- registration through `SMAppService.daemon(plistName:)` with a bundled launchd plist;
-- client code-signature checks in `listener(_:shouldAcceptNewConnection:)`;
-- symlink-safe path checks (resolve and re-check before deleting).
+- **Registration.** `PrivilegedHelperManager` (MainApp) calls `SMAppService.daemon(plistName: "com.macbreeze.helper.plist")`. The plist (`assets/macos/com.macbreeze.helper.plist`, bundled at `Contents/Library/LaunchDaemons/`) sets `BundleProgram` to `Contents/Library/LaunchServices/com.macbreeze.helper` and the `com.macbreeze.helper` Mach service. The first registration leaves the service in `requiresApproval` until the user allows it in *System Settings → General → Login Items*; the settings page shows that state, links to the pane, and refreshes when the app becomes active. When the app runs outside a packaged `.app` (`swift run`), the page reports the helper as unavailable.
+- **Client validation.** `listener(_:shouldAcceptNewConnection:)` sets a code-signing requirement on every connection, built by `HelperClientRequirement` (XPCKit) from the helper's own signature: with a team ID, `anchor apple generic`, the same team, and identifier `com.macbreeze.main` or `com.macbreeze.agent`; ad-hoc, those identifiers pinned to the cdhash of the bundled MainApp and MenuBarAgent. If the requirement cannot be built, every connection is refused.
+- **Path checks.** `removeItems` runs each path through `PrivilegedPathValidator.resolve` (CoreKit): absolute, no `.`/`..`, strictly below an allow-listed folder, the folder canonicalized with `realpath`, every lower component checked with `lstat` and refused if it is a symlink, then `realpath` of the parent compared with the checked path and `PathSafetyGuard.isSafePrivilegedPath` applied to the result. `PrivilegedPathValidator.remove` deletes relative to directory descriptors opened with `O_NOFOLLOW` from `/`, without following symlinks or crossing volumes.
+- **Freed bytes** come from `FastDirectoryWalker.scanDirectory` on the resolved path before deletion, not from the directory entry's own size.
 
 ## 4. Packaging
 
@@ -86,10 +87,11 @@ MacBreeze.app/Contents/
 ├── Resources/AppIcon.icns, *.bundle            ← SwiftPM resources (rules, icon)
 └── Library/
     ├── LoginItems/MenuBarAgent.app             ← MenuBarAgent + assets/macos/MenuBarAgent-Info.plist
-    └── LaunchServices/com.macbreeze.helper     ← PrivilegedHelper
+    ├── LaunchServices/com.macbreeze.helper     ← PrivilegedHelper
+    └── LaunchDaemons/com.macbreeze.helper.plist ← assets/macos/com.macbreeze.helper.plist
 ```
 
-It signs from the inside out (helper, agent, main app), ad-hoc by default or with a Developer ID and the hardened runtime. `scripts/release.sh` adds notarization, the DMG and ZIP, and checksums. SwiftPM's generated `Bundle.module` does not look in `Contents/Resources`, so code that loads resources asks `ResourceBundleLocator` first.
+It signs from the inside out (helper, agent, main app), ad-hoc by default or with a Developer ID and the hardened runtime. The helper trusts clients by signing identifier and team (or, ad-hoc, by the cdhash of the bundled copies), so the three are always signed together. `scripts/release.sh` adds notarization, the DMG and ZIP, and checksums. SwiftPM's generated `Bundle.module` does not look in `Contents/Resources`, so code that loads resources asks `ResourceBundleLocator` first.
 
 ## 5. Memory and Concurrency
 
