@@ -2,8 +2,8 @@ cask "macbreeze" do
   arch arm: "arm64", intel: "universal"
 
   version "0.1.0"
-  sha256 arm:   :no_check,
-         intel: :no_check
+  sha256 arm:   "29fbc754f72943268c8f3ba73325d9e3002648ad10acf2b3e247932ee87dfcb2",
+         intel: "1b71f9bca08f45b77d7a507d51aab234464c9b92bd134d6f04c62aedfab3958b"
 
   url "https://github.com/xmllein/MacBreeze/releases/download/v#{version}/MacBreeze-v#{version}-macos-#{arch}.dmg"
   name "MacBreeze"
