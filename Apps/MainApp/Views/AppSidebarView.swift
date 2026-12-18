@@ -1,0 +1,177 @@
+import CoreKit
+import SwiftUI
+
+struct AppSidebarView: View {
+    @ObservedObject var viewModel: MainViewModel
+    @State private var hoveredRoute: String?
+
+    private struct SidebarEntry: Identifiable {
+        let id: String
+        let title: String
+        let icon: String
+        let tint: Color
+    }
+
+    private let cleanEntries: [SidebarEntry] = [
+        SidebarEntry(id: "large_file", title: "大文件清理", icon: "folder.badge.gearshape", tint: .blue),
+        SidebarEntry(id: "duplicate_file", title: "重复文件清理", icon: "square.on.square", tint: .cyan),
+        SidebarEntry(id: "similar_photo", title: "相似照片清理", icon: "photo.on.rectangle.angled", tint: .purple),
+        SidebarEntry(id: "space_analyze", title: "磁盘空间分析", icon: "internaldrive", tint: .indigo),
+    ]
+
+    private let systemEntries: [SidebarEntry] = [
+        SidebarEntry(id: "uninstaller", title: "应用强力卸载", icon: "trash", tint: .red),
+        SidebarEntry(id: "startup", title: "开机启动项", icon: "power.circle", tint: .orange),
+        SidebarEntry(id: "privacy", title: "隐私设备守护", icon: "lock.shield", tint: .teal),
+        SidebarEntry(id: "network_speed", title: "网络测速", icon: "speedometer", tint: .green),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Clearance for macOS window traffic lights
+            Spacer().frame(height: 40)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(spacing: 3) {
+                        sidebarRow(
+                            id: "home",
+                            title: "概览首页",
+                            icon: "house.fill",
+                            tint: .accentColor,
+                            isSelected: currentRouteID == "home"
+                        ) {
+                            viewModel.returnHomeKeepingSession()
+                        }
+
+                        sidebarRow(
+                            id: "smart_scan",
+                            title: "智能扫描",
+                            icon: "sparkle.magnifyingglass",
+                            tint: .blue,
+                            isSelected: currentRouteID == "smart_scan"
+                        ) {
+                            viewModel.openSmartScan()
+                        }
+                    }
+
+                    sidebarSection(title: "空间清理", entries: cleanEntries)
+                    sidebarSection(title: "系统优化", entries: systemEntries)
+                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 12)
+            }
+
+            Divider().opacity(0.45)
+
+            VStack(spacing: 6) {
+                sidebarRow(
+                    id: "settings",
+                    title: "偏好设置与权限",
+                    icon: "gearshape.fill",
+                    tint: .secondary,
+                    isSelected: currentRouteID == "settings"
+                ) {
+                    _ = viewModel.openFeature(id: "settings")
+                }
+
+                if let health = viewModel.quickHealth {
+                    HStack(spacing: 5) {
+                        Image(systemName: "internaldrive")
+                            .font(.system(size: 10))
+                            .foregroundColor(.secondary)
+                        Text("可用 \(ByteFormatter.formatBytes(health.diskAvailableBytes))")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundColor(ApplePalette.healthColor(for: health.level))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+        }
+        .frame(width: 192)
+        .background(Color(nsColor: .underPageBackgroundColor).opacity(0.82))
+    }
+
+    private func sidebarSection(title: String, entries: [SidebarEntry]) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundColor(.secondary.opacity(0.8))
+                .padding(.horizontal, 10)
+                .padding(.bottom, 2)
+
+            ForEach(entries) { entry in
+                sidebarRow(
+                    id: entry.id,
+                    title: entry.title,
+                    icon: entry.icon,
+                    tint: entry.tint,
+                    isSelected: currentRouteID == entry.id
+                ) {
+                    _ = viewModel.openFeature(id: entry.id)
+                }
+            }
+        }
+    }
+
+    private func sidebarRow(
+        id: String,
+        title: String,
+        icon: String,
+        tint: Color,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        let isHovered = hoveredRoute == id
+        return Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                    .foregroundColor(isSelected ? .white : tint)
+                    .frame(width: 18)
+
+                Text(title)
+                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                    .foregroundColor(isSelected ? .white : .primary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? Color.accentColor
+                            : (isHovered ? Color.primary.opacity(0.06) : Color.clear)
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            hoveredRoute = hovering ? id : (hoveredRoute == id ? nil : hoveredRoute)
+        }
+    }
+
+    private var currentRouteID: String {
+        switch viewModel.screen {
+        case .home: return "home"
+        case .scanning, .results, .cleaned: return "smart_scan"
+        case .uninstaller: return "uninstaller"
+        case .spaceAnalyzer: return "space_analyze"
+        case .largeFiles: return "large_file"
+        case .startupManager: return "startup"
+        case .duplicateFiles: return "duplicate_file"
+        case .similarPhotos: return "similar_photo"
+        case .privacyGuard: return "privacy"
+        case .networkSpeed: return "network_speed"
+        case .settings: return "settings"
+        }
+    }
+}

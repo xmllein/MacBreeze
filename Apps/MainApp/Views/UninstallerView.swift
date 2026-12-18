@@ -1,0 +1,662 @@
+import AppKit
+import CoreKit
+import SwiftUI
+import UninstallerKit
+
+@MainActor
+final class UninstallerViewModel: ObservableObject {
+    @Published var apps: [InstalledApp] = []
+    @Published var searchText: String = ""
+    @Published var selectedAppID: String?
+    @Published var leftovers: [AppLeftoverItem] = []
+    @Published var trashedAlerts: [TrashedAppAlert] = []
+    @Published var isLoadingApps = false
+    @Published var isScanningLeftovers = false
+    @Published var isUninstalling = false
+    @Published var isTrashWatcherActive = true
+    @Published var bannerMessage: String?
+    @Published var bannerKind: StatusBannerKind = .success
+
+    private let appScanner = InstalledAppScanner()
+    private let leftoverScanner = AppLeftoverScanner()
+    private let uninstaller = AppUninstaller()
+    private let trashWatcher = TrashAppWatcher()
+    private var leftoverTask: Task<Void, Never>?
+
+    var filteredApps: [InstalledApp] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return apps }
+        return apps.filter {
+            $0.name.localizedCaseInsensitiveContains(query)
+                || ($0.bundleIdentifier?.localizedCaseInsensitiveContains(query) ?? false)
+        }
+    }
+
+    var selectedApp: InstalledApp? {
+        guard let id = selectedAppID else { return nil }
+        return apps.first { $0.id == id }
+    }
+
+    var selectedLeftoverBytes: UInt64 {
+        leftovers.filter(\.isSelected).reduce(0) { $0 &+ $1.sizeBytes }
+    }
+
+    var totalUninstallBytes: UInt64 {
+        (selectedApp?.bundleSizeBytes ?? 0) &+ selectedLeftoverBytes
+    }
+
+    func onAppear() {
+        if apps.isEmpty {
+            loadApps()
+        }
+        refreshTrashedAlerts()
+        startTrashWatcherIfNeeded()
+    }
+
+    func onDisappear() {
+        leftoverTask?.cancel()
+        trashWatcher.stop()
+    }
+
+    func loadApps() {
+        guard !isLoadingApps else { return }
+        isLoadingApps = true
+        Task {
+            let scanned = await appScanner.scanInstalledApps()
+            self.apps = scanned
+            self.isLoadingApps = false
+            if self.selectedAppID == nil, let first = scanned.first {
+                self.selectApp(first)
+            }
+        }
+    }
+
+    func selectApp(_ app: InstalledApp) {
+        selectedAppID = app.id
+        leftoverTask?.cancel()
+        isScanningLeftovers = true
+        leftovers = []
+        let scanner = leftoverScanner
+        leftoverTask = Task.detached(priority: .userInitiated) {
+            let found = scanner.scanLeftovers(appName: app.name, bundleIdentifier: app.bundleIdentifier)
+            if Task.isCancelled { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.selectedAppID == app.id else { return }
+                self.leftovers = found
+                self.isScanningLeftovers = false
+            }
+        }
+    }
+
+    func toggleLeftover(id: String) {
+        guard let idx = leftovers.firstIndex(where: { $0.id == id }) else { return }
+        leftovers[idx].isSelected.toggle()
+    }
+
+    func uninstallSelectedApp() {
+        guard let app = selectedApp, !isUninstalling else { return }
+        isUninstalling = true
+        let items = leftovers
+        Task {
+            let summary = await uninstaller.uninstall(
+                appName: app.name,
+                bundlePath: app.bundlePath,
+                bundleIdentifier: app.bundleIdentifier,
+                leftovers: items,
+                moveToTrash: true
+            )
+            self.isUninstalling = false
+            let bundleFailed = summary.failedPaths.contains(app.bundlePath)
+            if summary.failedPaths.isEmpty {
+                self.bannerKind = .success
+                self.bannerMessage = "已将「\(summary.appName)」及 \(max(0, summary.removedCount - 1)) 项残留移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))"
+            } else if bundleFailed {
+                self.bannerKind = .warning
+                self.bannerMessage = "「\(summary.appName)」卸载未完全成功（\(summary.failedPaths.count) 项需要管理员权限或被系统保护）"
+            } else {
+                self.bannerKind = .warning
+                self.bannerMessage = "已移除「\(summary.appName)」本体，另有 \(summary.failedPaths.count) 项受保护残留未能移至废纸篓"
+            }
+
+            if !bundleFailed {
+                self.apps.removeAll { $0.id == app.id }
+                self.leftovers = []
+                self.selectedAppID = self.apps.first?.id
+                if let next = self.apps.first {
+                    self.selectApp(next)
+                }
+            }
+        }
+    }
+
+    func dismissTrashedAlert(_ alert: TrashedAppAlert) {
+        trashedAlerts.removeAll { $0.id == alert.id }
+    }
+
+    func refreshTrashedAlerts() {
+        let watcher = trashWatcher
+        Task.detached(priority: .utility) {
+            let alerts = watcher.scanExistingTrashedApps()
+            await MainActor.run { [weak self] in
+                self?.trashedAlerts = alerts
+            }
+        }
+    }
+
+    func cleanTrashedAlert(_ alert: TrashedAppAlert) {
+        guard !isUninstalling else { return }
+        isUninstalling = true
+        Task {
+            let summary = await uninstaller.uninstall(
+                appName: alert.appName,
+                bundlePath: nil,
+                bundleIdentifier: alert.bundleIdentifier,
+                leftovers: alert.leftovers,
+                moveToTrash: true
+            )
+            self.isUninstalling = false
+            self.trashedAlerts.removeAll { $0.id == alert.id }
+            self.bannerKind = summary.failedPaths.isEmpty ? .success : .warning
+            self.bannerMessage = summary.failedPaths.isEmpty
+                ? "已清理废纸篓应用「\(summary.appName)」的 \(summary.removedCount) 项残留（\(ByteFormatter.formatBytes(summary.freedBytes))）"
+                : "已清理 \(summary.removedCount) 项残留，另有 \(summary.failedPaths.count) 项受系统保护未能清理"
+        }
+    }
+
+    func toggleTrashWatcher(_ enabled: Bool) {
+        isTrashWatcherActive = enabled
+        if enabled {
+            startTrashWatcherIfNeeded()
+        } else {
+            trashWatcher.stop()
+        }
+    }
+
+    private func startTrashWatcherIfNeeded() {
+        guard isTrashWatcherActive else { return }
+        trashWatcher.start { [weak self] alert in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if !self.trashedAlerts.contains(where: { $0.id == alert.id }) {
+                    self.trashedAlerts.insert(alert, at: 0)
+                }
+            }
+        }
+    }
+}
+
+struct UninstallerView: View {
+    @ObservedObject var viewModel: UninstallerViewModel
+    let onBack: () -> Void
+    @State private var showUninstallConfirm = false
+    @State private var hoveredAppID: String?
+    @State private var hoveredLeftoverID: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topHeader
+            Divider().opacity(0.6)
+
+            if let msg = viewModel.bannerMessage {
+                InlineStatusBanner(
+                    message: msg,
+                    kind: viewModel.bannerKind,
+                    autoDismissSeconds: viewModel.bannerKind == .warning ? 7.0 : 4.5,
+                    onDismiss: { viewModel.bannerMessage = nil }
+                )
+            }
+
+            if let alert = viewModel.trashedAlerts.first {
+                trashedResidualStrip(alert)
+            }
+
+            HStack(spacing: 0) {
+                appListPane
+                    .frame(width: 280)
+                Divider().opacity(0.6)
+                detailPane
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .onAppear { viewModel.onAppear() }
+        .onDisappear { viewModel.onDisappear() }
+        .confirmationDialog(
+            "确认卸载「\(viewModel.selectedApp?.name ?? "")」？",
+            isPresented: $showUninstallConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("移至废纸篓（可恢复）", role: .destructive) {
+                viewModel.uninstallSelectedApp()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("应用本体及已勾选的关联残留将安全移至废纸篓，共释放 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))。")
+        }
+    }
+
+    private var topHeader: some View {
+        ModuleHeaderView(
+            title: "应用强力卸载",
+            subtitle: "深度关联偏好设置、缓存与容器残留 · 支持废纸篓监听",
+            onBack: onBack
+        ) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(viewModel.isTrashWatcherActive ? Color.green : Color.secondary.opacity(0.4))
+                    .frame(width: 6.5, height: 6.5)
+                Text("废纸篓监听")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(.secondary)
+                Toggle("", isOn: Binding(
+                    get: { viewModel.isTrashWatcherActive },
+                    set: { viewModel.toggleTrashWatcher($0) }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+            }
+
+            Button {
+                viewModel.loadApps()
+                viewModel.refreshTrashedAlerts()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 12, weight: .medium))
+                    .padding(6)
+            }
+            .buttonStyle(AppleSecondaryButtonStyle())
+            .help("重新扫描应用与废纸篓")
+            .accessibilityLabel("重新扫描应用与废纸篓")
+        }
+    }
+
+    private func trashedResidualStrip(_ alert: TrashedAppAlert) -> some View {
+        let extraCount = max(0, viewModel.trashedAlerts.count - 1)
+        return HStack(spacing: 10) {
+            Image(systemName: "trash.circle.fill")
+                .font(.system(size: 18))
+                .foregroundColor(.orange)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text("废纸篓残留监听：检测到「\(alert.appName)」已被移入废纸篓")
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                    if extraCount > 0 {
+                        ApplePillBadge(text: "另有 \(extraCount) 个应用", tint: .orange)
+                    }
+                }
+                Text("发现 \(alert.leftovers.count) 项关联残留文件，共 \(ByteFormatter.formatBytes(alert.totalLeftoverBytes))")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            Button {
+                viewModel.cleanTrashedAlert(alert)
+            } label: {
+                Text(viewModel.isUninstalling ? "清理中..." : "一键清理残留")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Color.orange))
+            }
+            .buttonStyle(.plain)
+            .disabled(viewModel.isUninstalling)
+
+            Button {
+                viewModel.dismissTrashedAlert(alert)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.secondary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("忽略本次提醒")
+            .accessibilityLabel("忽略本次提醒")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .background(Color.orange.opacity(0.11))
+        .overlay(
+            Rectangle().fill(Color.orange.opacity(0.22)).frame(height: 0.75),
+            alignment: .bottom
+        )
+    }
+
+    private var appListPane: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11.5))
+                    .foregroundColor(.secondary)
+                TextField("搜索已安装应用...", text: $viewModel.searchText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12.5))
+                if !viewModel.searchText.isEmpty {
+                    Button {
+                        viewModel.searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+            )
+            .padding(10)
+
+            if viewModel.isLoadingApps {
+                Spacer()
+                ProgressView("正在扫描应用程序...")
+                    .controlSize(.small)
+                    .font(.system(size: 12))
+                Spacer()
+            } else if viewModel.filteredApps.isEmpty {
+                Spacer()
+                Text("未找到匹配的第三方应用")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+                Spacer()
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 3) {
+                        ForEach(viewModel.filteredApps) { app in
+                            appRow(app)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 10)
+                }
+            }
+        }
+        .background(Color(nsColor: .underPageBackgroundColor).opacity(0.35))
+    }
+
+    private func appRow(_ app: InstalledApp) -> some View {
+        let isSelected = viewModel.selectedAppID == app.id
+        let isHovered = hoveredAppID == app.id
+        return Button {
+            viewModel.selectApp(app)
+        } label: {
+            HStack(spacing: 10) {
+                Image(nsImage: DownsampledAppIconCache.shared.icon(forFile: app.bundlePath, pointSize: 28))
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 28, height: 28)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(app.name)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundColor(.primary)
+                            .lineLimit(1)
+                        if app.isRunning {
+                            Circle()
+                                .fill(Color.green)
+                                .frame(width: 5.5, height: 5.5)
+                                .help("正在运行")
+                        }
+                    }
+                    Text(ByteFormatter.formatBytes(app.bundleSizeBytes))
+                        .font(.system(size: 11, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundColor(.secondary)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isSelected ? Color.accentColor.opacity(0.15) : (isHovered ? Color.primary.opacity(0.05) : Color.clear))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            hoveredAppID = hovering ? app.id : (hoveredAppID == app.id ? nil : hoveredAppID)
+        }
+    }
+
+    private var detailPane: some View {
+        Group {
+            if let app = viewModel.selectedApp {
+                VStack(spacing: 0) {
+                    // App Header
+                    HStack(spacing: 14) {
+                        Image(nsImage: DownsampledAppIconCache.shared.icon(forFile: app.bundlePath, pointSize: 48))
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 48, height: 48)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 8) {
+                                Text(app.name)
+                                    .font(.system(size: 16, weight: .semibold))
+                                if let ver = app.version {
+                                    ApplePillBadge(text: "v\(ver)", tint: .secondary)
+                                }
+                                if app.isRunning {
+                                    ApplePillBadge(text: "运行中", tint: .green)
+                                }
+                            }
+                            Text(app.bundleIdentifier ?? app.bundlePath)
+                                .font(.system(size: 11.5))
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        }
+
+                        Spacer()
+
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.bundlePath)])
+                        } label: {
+                            Image(systemName: "folder")
+                                .font(.system(size: 12))
+                                .padding(7)
+                        }
+                        .buttonStyle(AppleSecondaryButtonStyle())
+                        .help("在访达中显示")
+                    }
+                    .padding(16)
+
+                    Divider().opacity(0.5)
+
+                    // Leftover List
+                    if viewModel.isScanningLeftovers {
+                        Spacer()
+                        ProgressView("正在关联扫描偏好设置、缓存与沙盒容器...")
+                            .controlSize(.small)
+                            .font(.system(size: 12))
+                        Spacer()
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 8) {
+                                // App bundle row (always included)
+                                HStack(spacing: 10) {
+                                    Image(systemName: "checkmark.square.fill")
+                                        .foregroundColor(.accentColor)
+                                    Image(systemName: "app.badge.fill")
+                                        .foregroundColor(.blue)
+                                        .frame(width: 18)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("\(app.name).app（应用本体）")
+                                            .font(.system(size: 12.5, weight: .medium))
+                                        Text(app.bundlePath)
+                                            .font(.system(size: 10.5))
+                                            .foregroundColor(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Text(ByteFormatter.formatBytes(app.bundleSizeBytes))
+                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        .monospacedDigit()
+                                }
+                                .padding(10)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .fill(Color.primary.opacity(0.035))
+                                )
+
+                                HStack {
+                                    Text("关联残留文件（\(viewModel.leftovers.count) 项）")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(.secondary)
+                                    Spacer()
+                                    Text("已选残留 \(ByteFormatter.formatBytes(viewModel.selectedLeftoverBytes))")
+                                        .font(.system(size: 11.5, design: .rounded))
+                                        .monospacedDigit()
+                                        .foregroundColor(.secondary)
+                                }
+                                .padding(.top, 6)
+
+                                if viewModel.leftovers.isEmpty {
+                                    Text("未检测到该应用的独立残留文件，可直接卸载本体。")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(.secondary)
+                                        .padding(.vertical, 12)
+                                } else {
+                                    ForEach(viewModel.leftovers) { item in
+                                        leftoverRow(item)
+                                    }
+                                }
+                            }
+                            .padding(16)
+                        }
+                    }
+
+                    Divider().opacity(0.5)
+
+                    // Bottom Action Bar
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("预计释放 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))")
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                            Text("默认安全移至废纸篓，随时可还原")
+                                .font(.system(size: 10.5))
+                                .foregroundColor(.secondary)
+                        }
+
+                        Spacer()
+
+                        Button {
+                            showUninstallConfirm = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text(viewModel.isUninstalling ? "正在卸载..." : "强力卸载")
+                                    .font(.system(size: 13, weight: .semibold))
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 8)
+                        }
+                        .buttonStyle(ApplePrimaryButtonStyle(
+                            gradient: ApplePalette.gradient(for: "uninstaller"),
+                            isDisabled: viewModel.isUninstalling
+                        ))
+                        .disabled(viewModel.isUninstalling)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+            } else {
+                VStack(spacing: 8) {
+                    Image(systemName: "app.dashed")
+                        .font(.system(size: 34))
+                        .foregroundColor(.secondary.opacity(0.6))
+                    Text("请在左侧选择要卸载的应用")
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    private func leftoverRow(_ item: AppLeftoverItem) -> some View {
+        let isHovered = hoveredLeftoverID == item.id
+        return HStack(spacing: 10) {
+            Button {
+                viewModel.toggleLeftover(id: item.id)
+            } label: {
+                Image(systemName: item.isSelected ? "checkmark.square.fill" : "square")
+                    .foregroundColor(item.isSelected ? .accentColor : .secondary)
+            }
+            .buttonStyle(.plain)
+
+            Image(systemName: item.kind.iconName)
+                .font(.system(size: 12))
+                .foregroundColor(.secondary)
+                .frame(width: 18)
+
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(item.name)
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                    ApplePillBadge(text: item.kind.displayName, tint: .secondary)
+                    if item.requiresPrivileged {
+                        ApplePillBadge(text: "系统级", tint: .orange)
+                    }
+                }
+                Text(item.path)
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary.opacity(0.85))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            Spacer(minLength: 6)
+
+            Text(ByteFormatter.formatBytes(item.sizeBytes))
+                .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundColor(.secondary)
+
+            Button {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("在访达中显示")
+            .accessibilityLabel("在访达中显示")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isHovered ? Color.primary.opacity(0.055) : Color.primary.opacity(0.025))
+        )
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            hoveredLeftoverID = hovering ? item.id : (hoveredLeftoverID == item.id ? nil : hoveredLeftoverID)
+            if hovering {
+                QuickLookCoordinator.shared.activePreviewPath = item.path
+            } else if QuickLookCoordinator.shared.activePreviewPath == item.path {
+                QuickLookCoordinator.shared.activePreviewPath = nil
+            }
+        }
+        .onTapGesture {
+            viewModel.toggleLeftover(id: item.id)
+        }
+        .fileContextMenu(path: item.path)
+    }
+}

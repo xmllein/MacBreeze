@@ -1,0 +1,53 @@
+{
+  "version": "1.0.0",
+  "rules": [
+    {
+      "id": "app_xcode",
+      "category": "application",
+      "name": "Xcode 开发垃圾",
+      "description": "DerivedData、构建缓存与模拟器日志",
+      "riskLevel": "cautious",
+      "requiresRoot": false,
+      "paths": [
+        "~/Library/Developer/Xcode/DerivedData",
+        "~/Library/Developer/Xcode/iOS DeviceSupport",
+        "~/Library/Developer/CoreSimulator/Caches"
+      ]
+    },
+    {
+      "id": "app_vscode",
+      "category": "application",
+      "name": "Visual Studio Code",
+      "description": "VS Code 缓存及日志文件",
+      "riskLevel": "recommended",
+      "requiresRoot": false,
+      "paths": [
+        "~/Library/Application Support/Code/Cache",
+        "~/Library/Application Support/Code/CachedData",
+        "~/Library/Application Support/Code/logs"
+      ]
+    },
+    {
+      "id": "app_wechat",
+      "category": "application",
+      "name": "微信缓存",
+      "description": "微信客户端临时缓存文件（不含聊天记录）",
+      "riskLevel": "recommended",
+      "requiresRoot": false,
+      "paths": [
+        "~/Library/Containers/com.tencent.xinWeChat/Data/Library/Caches"
+      ]
+    },
+    {
+      "id": "app_brew",
+      "category": "application",
+      "name": "Homebrew 下载缓存",
+      "description": "Homebrew 安装软件包遗留的压缩包缓存",
+      "riskLevel": "recommended",
+      "requiresRoot": false,
+      "paths": [
+        "~/Library/Caches/Homebrew"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "version": "1.0.0",
+  "rules": [
+    {
+      "id": "sys_user_caches",
+      "category": "system",
+      "name": "系统与用户缓存",
+      "description": "系统和应用在用户目录下产生的临时缓存",
+      "riskLevel": "recommended",
+      "requiresRoot": false,
+      "paths": [
+        "~/Library/Caches"
+      ],
+      "excludeSubpaths": [
+        "CloudKit",
+        "com.apple.Safari",
+        "com.apple.bird",
+        "Google/Chrome",
+        "Homebrew"
+      ]
+    },
+    {
+      "id": "sys_logs",
+      "category": "system",
+      "name": "系统日志",
+      "description": "系统运行时产生的日志或崩溃报告，用于排错",
+      "riskLevel": "recommended",
+      "requiresRoot": false,
+      "paths": [
+        "~/Library/Logs"
+      ]
+    },
+    {
+      "id": "sys_root_diagnostics",
+      "category": "system",
+      "name": "系统诊断日志 (需特权)",
+      "description": "/var/db/diagnostics 与 /Library/Logs 下的系统级诊断日志",
+      "riskLevel": "recommended",
+      "requiresRoot": true,
+      "paths": [
+        "/Library/Logs/DiagnosticReports"
+      ]
+    },
+    {
+      "id": "sys_trash",
+      "category": "system",
+      "name": "废纸篓",
+      "description": "清理前请确认废纸篓中的文件都是可删除的",
+      "riskLevel": "cautious",
+      "requiresRoot": false,
+      "paths": [
+        "~/.Trash"
+      ]
+    },
+    {
+      "id": "sys_downloads",
+      "category": "system",
+      "name": "下载目录安装包",
+      "description": "清理前请确认下载中的安装包/压缩包都是可删除的",
+      "riskLevel": "cautious",
+      "requiresRoot": false,
+      "paths": [
+        "~/Downloads"
+      ],
+      "onlyExtensions": [
+        "dmg",
+        "pkg",
+        "zip",
+        "tar",
+        "gz",
+        "iso"
+      ]
+    },
+    {
+      "id": "sys_ios_backups",
+      "category": "system",
+      "name": "iOS 设备备份",
+      "description": "清理前请确认备份文件都是可删除的",
+      "riskLevel": "cautious",
+      "requiresRoot": false,
+      "paths": [
+        "~/Library/Application Support/MobileSync/Backup"
+      ]
+    }
+  ]
+}

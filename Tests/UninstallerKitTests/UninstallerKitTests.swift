@@ -1,0 +1,72 @@
+import CoreKit
+import Foundation
+import UninstallerKit
+import XCTest
+
+final class UninstallerKitTests: XCTestCase {
+    func testLeftoverScannerFindsMatchingArtifactsAndIgnoresApple() throws {
+        let fm = FileManager.default
+        let tempHome = fm.temporaryDirectory.appendingPathComponent("UninstallerTest-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: tempHome) }
+
+        let cachesDir = tempHome.appendingPathComponent("Library/Caches/com.acme.WidgetStudio")
+        let prefsDir = tempHome.appendingPathComponent("Library/Preferences")
+        let applePrefs = prefsDir.appendingPathComponent("com.apple.Finder.plist")
+        let appPrefs = prefsDir.appendingPathComponent("com.acme.WidgetStudio.plist")
+        let unrelatedDir = tempHome.appendingPathComponent("Library/Application Support/OtherApp")
+
+        try fm.createDirectory(at: cachesDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: prefsDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: unrelatedDir, withIntermediateDirectories: true)
+
+        try Data(repeating: 0xAA, count: 4096).write(to: cachesDir.appendingPathComponent("cache.bin"))
+        try Data("plist".utf8).write(to: appPrefs)
+        try Data("apple".utf8).write(to: applePrefs)
+        try Data("other".utf8).write(to: unrelatedDir.appendingPathComponent("data.bin"))
+
+        let scanner = AppLeftoverScanner(homeDirectory: tempHome.path, includeSystemLibrary: false)
+        let leftovers = scanner.scanLeftovers(appName: "WidgetStudio", bundleIdentifier: "com.acme.WidgetStudio")
+
+        XCTAssertEqual(leftovers.count, 2)
+        XCTAssertTrue(leftovers.contains { $0.kind == .caches && $0.name == "com.acme.WidgetStudio" })
+        XCTAssertTrue(leftovers.contains { $0.kind == .preferences && $0.name == "com.acme.WidgetStudio.plist" })
+        XCTAssertFalse(leftovers.contains { $0.name.hasPrefix("com.apple.") })
+    }
+
+    func testTrashAppWatcherScansExistingTrashedAppLeftovers() throws {
+        let fm = FileManager.default
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("TrashWatcherTest-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: tempRoot) }
+
+        let fakeTrash = tempRoot.appendingPathComponent(".Trash")
+        let fakeAppContents = fakeTrash.appendingPathComponent("DemoTool.app/Contents")
+        let fakeCache = tempRoot.appendingPathComponent("Library/Caches/com.demo.DemoTool")
+
+        try fm.createDirectory(at: fakeAppContents, withIntermediateDirectories: true)
+        try fm.createDirectory(at: fakeCache, withIntermediateDirectories: true)
+
+        let plist: [String: Any] = [
+            "CFBundleDisplayName": "DemoTool",
+            "CFBundleIdentifier": "com.demo.DemoTool",
+            "CFBundleShortVersionString": "1.2.0",
+        ]
+        let plistData = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        try plistData.write(to: fakeAppContents.appendingPathComponent("Info.plist"))
+        try Data(repeating: 0x42, count: 2048).write(to: fakeCache.appendingPathComponent("blob.dat"))
+
+        let leftoverScanner = AppLeftoverScanner(homeDirectory: tempRoot.path, includeSystemLibrary: false)
+        let watcher = TrashAppWatcher(trashDirectory: fakeTrash.path, leftoverScanner: leftoverScanner)
+
+        let alerts = watcher.scanExistingTrashedApps()
+        XCTAssertEqual(alerts.count, 1)
+        XCTAssertEqual(alerts.first?.appName, "DemoTool")
+        XCTAssertEqual(alerts.first?.bundleIdentifier, "com.demo.DemoTool")
+        XCTAssertEqual(alerts.first?.leftovers.count, 1)
+    }
+
+    func testUninstallSafetyGuardRejectsSystemPaths() {
+        XCTAssertFalse(PathSafetyGuard.isSafeUninstallAppPath("/System/Applications/Safari.app"))
+        XCTAssertFalse(PathSafetyGuard.isSafeUninstallAppPath("/Applications"))
+        XCTAssertTrue(PathSafetyGuard.isSafeUninstallAppPath("/Applications/MyThirdParty.app"))
+    }
+}

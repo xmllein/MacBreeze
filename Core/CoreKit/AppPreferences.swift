@@ -1,0 +1,103 @@
+import Foundation
+
+/// Cross-process menu bar layout preferences shared between MainApp and MenuBarAgent.
+public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
+    public var showCPU: Bool
+    public var showMemory: Bool
+    public var showNetworkSpeed: Bool
+    public var showPrivacyIndicator: Bool
+    public var compactMode: Bool
+
+    public init(
+        showCPU: Bool = true,
+        showMemory: Bool = true,
+        showNetworkSpeed: Bool = true,
+        showPrivacyIndicator: Bool = true,
+        compactMode: Bool = false
+    ) {
+        self.showCPU = showCPU
+        self.showMemory = showMemory
+        self.showNetworkSpeed = showNetworkSpeed
+        self.showPrivacyIndicator = showPrivacyIndicator
+        self.compactMode = compactMode
+    }
+
+    /// Computes the exact fixed width required in the macOS menu bar (prevents horizontal jitter
+    /// and lets notch MacBook users reclaim space by hiding unused columns or enabling compact mode).
+    public var estimatedStatusItemWidth: CGFloat {
+        let metricWidth: CGFloat = compactMode ? 28 : 35
+        let speedWidth: CGFloat = compactMode ? 54 : 62
+        let dividerGap: CGFloat = 5
+
+        var columns: [CGFloat] = []
+        if showCPU { columns.append(metricWidth) }
+        if showMemory { columns.append(metricWidth) }
+        if showNetworkSpeed { columns.append(speedWidth) }
+
+        guard !columns.isEmpty else {
+            return 28 // Minimal icon fallback when all numeric indicators are hidden
+        }
+
+        let totalColumns = columns.reduce(0, +)
+        let totalDividers = CGFloat(max(0, columns.count - 1)) * dividerGap
+        return totalColumns + totalDividers + 4
+    }
+
+    public static let changedNotification = Notification.Name("com.macbreeze.menuBarSettingsChanged")
+    private static let suiteName = "com.macbreeze.shared"
+    private static let storageKey = "menu_bar_display_settings_v1"
+
+    public static func load(suiteName: String? = nil) -> MenuBarDisplaySettings {
+        let defaults = UserDefaults(suiteName: suiteName ?? Self.suiteName) ?? .standard
+        guard let data = defaults.data(forKey: storageKey),
+              let decoded = try? JSONDecoder().decode(MenuBarDisplaySettings.self, from: data)
+        else {
+            return MenuBarDisplaySettings()
+        }
+        return decoded
+    }
+
+    public func save(suiteName: String? = nil, broadcast: Bool = true) {
+        let defaults = UserDefaults(suiteName: suiteName ?? Self.suiteName) ?? .standard
+        if let data = try? JSONEncoder().encode(self) {
+            defaults.set(data, forKey: Self.storageKey)
+        }
+        if broadcast {
+            DistributedNotificationCenter.default().postNotificationName(
+                Self.changedNotification,
+                object: nil,
+                userInfo: nil,
+                deliverImmediately: true
+            )
+        }
+    }
+}
+
+/// Non-invasive macOS system permission probes for the Preferences & Permissions Center.
+public enum SystemPermissionChecker {
+    /// Checks whether the current process has Full Disk Access (FDA) by testing read access
+    /// to standard TCC-protected paths without modifying any files or spawning subprocesses.
+    public static func hasFullDiskAccess() -> Bool {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser.path
+        let probeDirs = [
+            home + "/Library/Safari",
+            home + "/Library/Mail",
+            home + "/Library/Messages",
+        ]
+        for dir in probeDirs where fm.fileExists(atPath: dir) {
+            if (try? fm.contentsOfDirectory(atPath: dir)) != nil {
+                return true
+            }
+        }
+        let tccPath = "/Library/Application Support/com.apple.TCC/TCC.db"
+        if fm.fileExists(atPath: tccPath), fm.isReadableFile(atPath: tccPath) {
+            return true
+        }
+        return false
+    }
+
+    public static let fullDiskAccessSettingsURL = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+    )
+}

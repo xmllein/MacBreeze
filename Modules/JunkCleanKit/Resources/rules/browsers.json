@@ -1,0 +1,27 @@
+{
+  "version": "1.0.0",
+  "rules": [
+    {
+      "id": "browser_chrome",
+      "category": "browser",
+      "name": "Google Chrome 缓存",
+      "description": "Chrome 浏览器页面与媒体缓存",
+      "riskLevel": "recommended",
+      "requiresRoot": false,
+      "paths": [
+        "~/Library/Caches/Google/Chrome"
+      ]
+    },
+    {
+      "id": "browser_safari",
+      "category": "browser",
+      "name": "Safari 网页缓存",
+      "description": "Safari 浏览器临时缓存文件",
+      "riskLevel": "recommended",
+      "requiresRoot": false,
+      "paths": [
+        "~/Library/Caches/com.apple.Safari/WebKitCache"
+      ]
+    }
+  ]
+}
