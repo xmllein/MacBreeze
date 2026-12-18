@@ -50,20 +50,32 @@ HELPER_PATH="$APP_BUNDLE/Contents/Library/LaunchServices/${HELPER_ID}"
 DAEMON_PLIST_PATH="$APP_BUNDLE/Contents/Library/LaunchDaemons/${HELPER_ID}.plist"
 
 case "$ARCH_MODE" in
-  native)    ARCH_ARGS=() ;;
-  universal) ARCH_ARGS=(--arch arm64 --arch x86_64) ;;
-  arm64|x86_64) ARCH_ARGS=(--arch "$ARCH_MODE") ;;
+  native)
+    echo "==> Building ${APP_NAME} v${VERSION} (${BUILD_CONFIG}, native)..."
+    swift build --package-path "$ROOT_DIR" -c "$BUILD_CONFIG"
+    BIN_DIR="$(swift build --package-path "$ROOT_DIR" -c "$BUILD_CONFIG" --show-bin-path)"
+    ;;
+  arm64|x86_64)
+    echo "==> Building ${APP_NAME} v${VERSION} (${BUILD_CONFIG}, ${ARCH_MODE})..."
+    swift build --package-path "$ROOT_DIR" -c "$BUILD_CONFIG" --arch "$ARCH_MODE"
+    BIN_DIR="$(swift build --package-path "$ROOT_DIR" -c "$BUILD_CONFIG" --arch "$ARCH_MODE" --show-bin-path)"
+    ;;
+  universal)
+    # Build each architecture separately with SwiftPM and combine with lipo.
+    # Passing `--arch arm64 --arch x86_64` in one invocation delegates to XCBuild,
+    # which fails on Swift 6 language mode targets on Xcode 16 / macOS 15.
+    echo "==> Building ${APP_NAME} v${VERSION} (${BUILD_CONFIG}, arm64)..."
+    swift build --package-path "$ROOT_DIR" -c "$BUILD_CONFIG" --arch arm64
+    BIN_DIR_ARM64="$(swift build --package-path "$ROOT_DIR" -c "$BUILD_CONFIG" --arch arm64 --show-bin-path)"
+
+    echo "==> Building ${APP_NAME} v${VERSION} (${BUILD_CONFIG}, x86_64)..."
+    swift build --package-path "$ROOT_DIR" -c "$BUILD_CONFIG" --arch x86_64
+    BIN_DIR_X86="$(swift build --package-path "$ROOT_DIR" -c "$BUILD_CONFIG" --arch x86_64 --show-bin-path)"
+
+    BIN_DIR="$BIN_DIR_ARM64"
+    ;;
   *) echo "Unknown MACBREEZE_ARCH: $ARCH_MODE (use native, arm64, x86_64, or universal)" >&2; exit 2 ;;
 esac
-
-SWIFT_BUILD=(swift build --package-path "$ROOT_DIR" -c "$BUILD_CONFIG")
-if [ "${#ARCH_ARGS[@]}" -gt 0 ]; then
-  SWIFT_BUILD+=("${ARCH_ARGS[@]}")
-fi
-
-echo "==> Building ${APP_NAME} v${VERSION} (${BUILD_CONFIG}, ${ARCH_MODE})..."
-"${SWIFT_BUILD[@]}"
-BIN_DIR="$("${SWIFT_BUILD[@]}" --show-bin-path)"
 
 echo "==> Assembling ${APP_BUNDLE}..."
 rm -rf "$APP_BUNDLE"
@@ -75,9 +87,16 @@ mkdir -p \
   "$(dirname "$HELPER_PATH")" \
   "$(dirname "$DAEMON_PLIST_PATH")"
 
-cp "$BIN_DIR/MainApp" "$APP_BUNDLE/Contents/MacOS/${APP_NAME}"
-cp "$BIN_DIR/MenuBarAgent" "$AGENT_BUNDLE/Contents/MacOS/MenuBarAgent"
-cp "$BIN_DIR/PrivilegedHelper" "$HELPER_PATH"
+if [ "$ARCH_MODE" = "universal" ]; then
+  echo "==> Creating universal binaries with lipo..."
+  lipo -create "$BIN_DIR_ARM64/MainApp" "$BIN_DIR_X86/MainApp" -output "$APP_BUNDLE/Contents/MacOS/${APP_NAME}"
+  lipo -create "$BIN_DIR_ARM64/MenuBarAgent" "$BIN_DIR_X86/MenuBarAgent" -output "$AGENT_BUNDLE/Contents/MacOS/MenuBarAgent"
+  lipo -create "$BIN_DIR_ARM64/PrivilegedHelper" "$BIN_DIR_X86/PrivilegedHelper" -output "$HELPER_PATH"
+else
+  cp "$BIN_DIR/MainApp" "$APP_BUNDLE/Contents/MacOS/${APP_NAME}"
+  cp "$BIN_DIR/MenuBarAgent" "$AGENT_BUNDLE/Contents/MacOS/MenuBarAgent"
+  cp "$BIN_DIR/PrivilegedHelper" "$HELPER_PATH"
+fi
 chmod +x "$APP_BUNDLE/Contents/MacOS/${APP_NAME}" "$AGENT_BUNDLE/Contents/MacOS/MenuBarAgent" "$HELPER_PATH"
 
 cp "$MAIN_PLIST_SRC" "$APP_BUNDLE/Contents/Info.plist"
