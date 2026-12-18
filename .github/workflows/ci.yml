@@ -1,19 +1,55 @@
-name: macOS CI
+name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
   pull_request:
-    branches: [ main ]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   build-and-test:
+    name: Build & Test (macOS)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Show Swift version
         run: swift --version
-      - name: Build all targets
-        run: swift build
+
+      - name: Validate cleanup rules (JSON)
+        run: |
+          for file in Modules/JunkCleanKit/Resources/rules/*.json; do
+            python3 -m json.tool "$file" > /dev/null || { echo "::error file=$file::invalid JSON"; exit 1; }
+          done
+
+      - name: Build
+        run: |
+          set -o pipefail
+          swift build --build-tests 2>&1 | tee build.log
+
+      # Annotates every compiler warning on its line and lists them in the job summary.
+      # Add .github/warning-budget (a number) to fail the job when warnings go above it.
+      - name: Check compiler warnings
+        run: ./scripts/check-warnings.sh build.log
+
       - name: Run unit tests
-        run: swift test
+        run: swift test --skip-build
+
+      # Debug config reuses the build above; it checks that packaging still works.
+      - name: Bundle the app (debug, ad-hoc signed)
+        run: MACBREEZE_BUILD_CONFIG=debug ./scripts/build_app.sh
+
+      - name: Upload app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: MacBreeze-${{ github.sha }}
+          path: dist/MacBreeze.app
+          retention-days: 7

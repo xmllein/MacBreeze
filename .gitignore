@@ -2,7 +2,9 @@
 .build/
 .swiftpm/
 dist/
+build.log
 *.xcodeproj
 *.xcworkspace
 DerivedData/
 xcuserdata/
+.claude/worktrees/

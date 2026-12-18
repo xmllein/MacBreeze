@@ -1,106 +1,128 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Build and assemble dist/MacBreeze.app from the SwiftPM targets, then sign it.
+#
+# Usage:
+#   ./scripts/build_app.sh
+#   MACBREEZE_ARCH=universal ./scripts/build_app.sh
+#   MACBREEZE_VERSION=v0.2.0 ./scripts/build_app.sh
+#
+# Environment:
+#   MACBREEZE_BUILD_CONFIG     release (default) or debug
+#   MACBREEZE_ARCH             native (default), arm64, x86_64, or universal
+#   MACBREEZE_VERSION          version to stamp into both Info.plists (default: assets/macos/Info.plist)
+#   MACBREEZE_CODESIGN_IDENTITY
+#                              "-" (default, ad-hoc) or e.g. "Developer ID Application: Name (TEAMID)".
+#                              A real identity signs with the hardened runtime and a secure timestamp.
+#   MACBREEZE_DIST_DIR         output folder (default: dist)
+#
+# Bundle layout:
+#   MacBreeze.app/Contents/MacOS/MacBreeze                                   MainApp
+#   MacBreeze.app/Contents/Library/LoginItems/MenuBarAgent.app               MenuBarAgent
+#   MacBreeze.app/Contents/Library/LaunchServices/com.macbreeze.helper       PrivilegedHelper
+#   MacBreeze.app/Contents/Resources/*.bundle                                SwiftPM resources (rules, icon)
+
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-BUILD_DIR="$ROOT_DIR/.build/release"
-DIST_DIR="$ROOT_DIR/dist"
-APP_BUNDLE="$DIST_DIR/MacBreeze.app"
+APP_NAME="MacBreeze"
+MAIN_BUNDLE_ID="com.macbreeze.main"
+AGENT_BUNDLE_ID="com.macbreeze.agent"
+HELPER_ID="com.macbreeze.helper"
+
+BUILD_CONFIG="${MACBREEZE_BUILD_CONFIG:-release}"
+ARCH_MODE="${MACBREEZE_ARCH:-native}"
+DIST_DIR="${MACBREEZE_DIST_DIR:-$ROOT_DIR/dist}"
+SIGN_IDENTITY="${MACBREEZE_CODESIGN_IDENTITY:--}"
+
+MAIN_PLIST_SRC="$ROOT_DIR/assets/macos/Info.plist"
+AGENT_PLIST_SRC="$ROOT_DIR/assets/macos/MenuBarAgent-Info.plist"
+ICON_SRC="$ROOT_DIR/Apps/MainApp/Resources/AppIcon.png"
+
+PLIST_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$MAIN_PLIST_SRC")"
+RAW_VERSION="${MACBREEZE_VERSION:-v${PLIST_VERSION}}"
+VERSION="${RAW_VERSION#v}"
+
+APP_BUNDLE="$DIST_DIR/${APP_NAME}.app"
 AGENT_BUNDLE="$APP_BUNDLE/Contents/Library/LoginItems/MenuBarAgent.app"
+HELPER_PATH="$APP_BUNDLE/Contents/Library/LaunchServices/${HELPER_ID}"
 
-echo "==> Building release binaries..."
-cd "$ROOT_DIR"
-swift build -c release
+case "$ARCH_MODE" in
+  native)    ARCH_ARGS=() ;;
+  universal) ARCH_ARGS=(--arch arm64 --arch x86_64) ;;
+  arm64|x86_64) ARCH_ARGS=(--arch "$ARCH_MODE") ;;
+  *) echo "Unknown MACBREEZE_ARCH: $ARCH_MODE (use native, arm64, x86_64, or universal)" >&2; exit 2 ;;
+esac
 
-echo "==> Packaging MacBreeze.app..."
+SWIFT_BUILD=(swift build --package-path "$ROOT_DIR" -c "$BUILD_CONFIG")
+if [ "${#ARCH_ARGS[@]}" -gt 0 ]; then
+  SWIFT_BUILD+=("${ARCH_ARGS[@]}")
+fi
+
+echo "==> Building ${APP_NAME} v${VERSION} (${BUILD_CONFIG}, ${ARCH_MODE})..."
+"${SWIFT_BUILD[@]}"
+BIN_DIR="$("${SWIFT_BUILD[@]}" --show-bin-path)"
+
+echo "==> Assembling ${APP_BUNDLE}..."
 rm -rf "$APP_BUNDLE"
-mkdir -p "$APP_BUNDLE/Contents/MacOS"
-mkdir -p "$APP_BUNDLE/Contents/Resources"
-mkdir -p "$APP_BUNDLE/Contents/Library/LoginItems/MenuBarAgent.app/Contents/MacOS"
-mkdir -p "$APP_BUNDLE/Contents/Library/LaunchServices"
+mkdir -p \
+  "$APP_BUNDLE/Contents/MacOS" \
+  "$APP_BUNDLE/Contents/Resources" \
+  "$AGENT_BUNDLE/Contents/MacOS" \
+  "$AGENT_BUNDLE/Contents/Resources" \
+  "$(dirname "$HELPER_PATH")"
 
-cp "$BUILD_DIR/MainApp" "$APP_BUNDLE/Contents/MacOS/MacBreeze"
-cp "$BUILD_DIR/MenuBarAgent" "$AGENT_BUNDLE/Contents/MacOS/MenuBarAgent"
-cp "$BUILD_DIR/PrivilegedHelper" "$APP_BUNDLE/Contents/Library/LaunchServices/com.macbreeze.helper"
+cp "$BIN_DIR/MainApp" "$APP_BUNDLE/Contents/MacOS/${APP_NAME}"
+cp "$BIN_DIR/MenuBarAgent" "$AGENT_BUNDLE/Contents/MacOS/MenuBarAgent"
+cp "$BIN_DIR/PrivilegedHelper" "$HELPER_PATH"
+chmod +x "$APP_BUNDLE/Contents/MacOS/${APP_NAME}" "$AGENT_BUNDLE/Contents/MacOS/MenuBarAgent" "$HELPER_PATH"
 
-mkdir -p "$AGENT_BUNDLE/Contents/Resources"
-for bundle in "$BUILD_DIR"/*.bundle; do
-  if [ -d "$bundle" ]; then
-    cp -R "$bundle" "$APP_BUNDLE/Contents/Resources/"
-    cp -R "$bundle" "$AGENT_BUNDLE/Contents/Resources/"
-  fi
+cp "$MAIN_PLIST_SRC" "$APP_BUNDLE/Contents/Info.plist"
+cp "$AGENT_PLIST_SRC" "$AGENT_BUNDLE/Contents/Info.plist"
+for plist in "$APP_BUNDLE/Contents/Info.plist" "$AGENT_BUNDLE/Contents/Info.plist"; do
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "$plist"
 done
 
-ICON_SRC="$ROOT_DIR/Apps/MainApp/Resources/AppIcon.png"
+# SwiftPM resource bundles (JunkCleanKit rules, MainApp icon). Both processes load the rules.
+shopt -s nullglob
+for bundle in "$BIN_DIR"/*.bundle "$BIN_DIR"/*.resources; do
+  cp -R "$bundle" "$APP_BUNDLE/Contents/Resources/"
+  cp -R "$bundle" "$AGENT_BUNDLE/Contents/Resources/"
+done
+shopt -u nullglob
+
 if [ -f "$ICON_SRC" ] && command -v iconutil >/dev/null 2>&1; then
+  echo "==> Generating AppIcon.icns..."
   ICONSET_TMP="$(mktemp -d)"
   ICONSET_DIR="$ICONSET_TMP/AppIcon.iconset"
   mkdir -p "$ICONSET_DIR"
-  sips -z 16 16     "$ICON_SRC" --out "$ICONSET_DIR/icon_16x16.png"      >/dev/null
-  sips -z 32 32     "$ICON_SRC" --out "$ICONSET_DIR/icon_16x16@2x.png"   >/dev/null
-  sips -z 32 32     "$ICON_SRC" --out "$ICONSET_DIR/icon_32x32.png"      >/dev/null
-  sips -z 64 64     "$ICON_SRC" --out "$ICONSET_DIR/icon_32x32@2x.png"   >/dev/null
-  sips -z 128 128   "$ICON_SRC" --out "$ICONSET_DIR/icon_128x128.png"    >/dev/null
-  sips -z 256 256   "$ICON_SRC" --out "$ICONSET_DIR/icon_128x128@2x.png" >/dev/null
-  sips -z 256 256   "$ICON_SRC" --out "$ICONSET_DIR/icon_256x256.png"    >/dev/null
-  sips -z 512 512   "$ICON_SRC" --out "$ICONSET_DIR/icon_256x256@2x.png" >/dev/null
+  for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" "$ICON_SRC" --out "$ICONSET_DIR/icon_${size}x${size}.png" >/dev/null
+    double=$((size * 2))
+    if [ "$double" -le 512 ]; then
+      sips -z "$double" "$double" "$ICON_SRC" --out "$ICONSET_DIR/icon_${size}x${size}@2x.png" >/dev/null
+    fi
+  done
   iconutil -c icns "$ICONSET_DIR" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+  cp "$APP_BUNDLE/Contents/Resources/AppIcon.icns" "$AGENT_BUNDLE/Contents/Resources/AppIcon.icns"
   rm -rf "$ICONSET_TMP"
 fi
 
-cat > "$APP_BUNDLE/Contents/Info.plist" <<'EOF'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleIdentifier</key>
-  <string>com.macbreeze.main</string>
-  <key>CFBundleName</key>
-  <string>MacBreeze</string>
-  <key>CFBundleExecutable</key>
-  <string>MacBreeze</string>
-  <key>CFBundleIconFile</key>
-  <string>AppIcon</string>
-  <key>CFBundleVersion</key>
-  <string>1</string>
-  <key>CFBundleShortVersionString</key>
-  <string>0.1.0</string>
-  <key>CFBundlePackageType</key>
-  <string>APPL</string>
-  <key>LSMinimumSystemVersion</key>
-  <string>13.0</string>
-  <key>NSHighResolutionCapable</key>
-  <true/>
-</dict>
-</plist>
-EOF
+# Sign from the inside out: helper, then the agent app, then the main app.
+echo "==> Signing with identity '${SIGN_IDENTITY}'..."
+if [ "$SIGN_IDENTITY" = "-" ]; then
+  SIGN_ARGS=(--force --sign -)
+else
+  SIGN_ARGS=(--force --options runtime --timestamp --sign "$SIGN_IDENTITY")
+fi
+codesign "${SIGN_ARGS[@]}" --identifier "$HELPER_ID" "$HELPER_PATH"
+codesign "${SIGN_ARGS[@]}" --identifier "$AGENT_BUNDLE_ID" "$AGENT_BUNDLE"
+codesign "${SIGN_ARGS[@]}" --identifier "$MAIN_BUNDLE_ID" "$APP_BUNDLE"
 
-cat > "$AGENT_BUNDLE/Contents/Info.plist" <<'EOF'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleIdentifier</key>
-  <string>com.macbreeze.agent</string>
-  <key>CFBundleName</key>
-  <string>MenuBarAgent</string>
-  <key>CFBundleExecutable</key>
-  <string>MenuBarAgent</string>
-  <key>CFBundleVersion</key>
-  <string>1</string>
-  <key>CFBundleShortVersionString</key>
-  <string>0.1.0</string>
-  <key>CFBundlePackageType</key>
-  <string>APPL</string>
-  <key>LSMinimumSystemVersion</key>
-  <string>13.0</string>
-  <key>LSUIElement</key>
-  <true/>
-  <key>NSHighResolutionCapable</key>
-  <true/>
-</dict>
-</plist>
-EOF
+if [ "$SIGN_IDENTITY" != "-" ]; then
+  echo "==> Verifying signature..."
+  codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
+fi
 
-echo "==> Done! App bundle created at: $APP_BUNDLE"
-echo "    Run MenuBarAgent: open \"$AGENT_BUNDLE\""
-echo "    Run MainApp:      open \"$APP_BUNDLE\""
+echo "==> Done: $APP_BUNDLE"
+echo "    Open the app:        open \"$APP_BUNDLE\""
+echo "    Menu bar agent only: open \"$AGENT_BUNDLE\""
