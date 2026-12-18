@@ -333,6 +333,66 @@ extension ModuleHeaderView where Trailing == EmptyView {
     }
 }
 
+/// The one selection control for list rows across the app: a native checkbox where checked
+/// always means "this item will be removed". Photo tiles use `PhotoSelectionBadge` instead.
+struct RemovalCheckbox: View {
+    let isSelected: Bool
+    var isDisabled: Bool = false
+    let onToggle: () -> Void
+
+    var body: some View {
+        Toggle("", isOn: Binding(
+            get: { isSelected },
+            set: { _ in onToggle() }
+        ))
+        .labelsHidden()
+        .toggleStyle(.checkbox)
+        .disabled(isDisabled)
+        .accessibilityLabel(isSelected ? "已选中，将被移除" : "未选中，将保留")
+    }
+}
+
+/// Check badge drawn over a photo thumbnail; same meaning and color as `RemovalCheckbox`.
+struct PhotoSelectionBadge: View {
+    let isSelected: Bool
+
+    var body: some View {
+        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: 16, weight: .semibold))
+            .symbolRenderingMode(isSelected ? .palette : .monochrome)
+            .foregroundStyle(Color.white, Color.accentColor)
+            .shadow(color: .black.opacity(0.45), radius: 2)
+            .accessibilityLabel(isSelected ? "已选中，将被移除" : "未选中，将保留")
+    }
+}
+
+/// Shown in place of results after the user stops a scan, so a stopped scan never looks
+/// like one that found nothing.
+struct ScanCancelledView: View {
+    var message: String = "扫描在中途停止，结果不完整，所以没有显示。"
+    let onRescan: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "stop.circle")
+                .font(.system(size: 32))
+                .foregroundColor(.secondary)
+            Text("扫描已取消")
+                .font(.system(size: 13.5, weight: .semibold))
+            Text(message)
+                .font(.system(size: 12))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+            Button("重新扫描", action: onRescan)
+                .font(.system(size: 12.5, weight: .medium))
+                .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 16, verticalPadding: 7))
+                .padding(.top, 4)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 enum StatusBannerKind {
     case success
     case info

@@ -87,6 +87,9 @@ public struct LargeFileScanProgress: Sendable {
     public let scannedFiles: Int
     public let items: [LargeFileItem]
     public let isFinished: Bool
+    /// Files found so far at or above the size threshold, reported while the scan runs
+    /// (`items` is filled only when it finishes).
+    public let matchedCount: Int
 
     public var totalBytes: UInt64 {
         items.reduce(0) { $0 &+ $1.sizeBytes }
@@ -96,12 +99,14 @@ public struct LargeFileScanProgress: Sendable {
         currentPath: String,
         scannedFiles: Int,
         items: [LargeFileItem],
-        isFinished: Bool
+        isFinished: Bool,
+        matchedCount: Int = 0
     ) {
         self.currentPath = currentPath
         self.scannedFiles = scannedFiles
         self.items = items
         self.isFinished = isFinished
+        self.matchedCount = matchedCount
     }
 }
 

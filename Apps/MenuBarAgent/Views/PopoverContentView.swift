@@ -17,6 +17,14 @@ private enum PopoverTab: Int, CaseIterable {
     }
 }
 
+/// A destructive popover action waiting for the user's confirmation. The popover is transient,
+/// so the confirmation is shown inline instead of in a separate alert window.
+private enum PopoverPendingAction: Equatable {
+    case quickClean(estimatedBytes: UInt64)
+    case terminateProcess(ProcessMemoryEntry)
+    case cleanLeftovers(TrashedAppAlert)
+}
+
 struct PopoverContentView: View {
     @ObservedObject var viewModel: PopoverViewModel
     let onOpenMainApp: (String?) -> Void
@@ -25,6 +33,7 @@ struct PopoverContentView: View {
     @State private var selectedTab: PopoverTab = .cleaner
     @State private var hoveredProcessID: String?
     @State private var hoveredFooterButton: String?
+    @State private var pendingAction: PopoverPendingAction?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -40,7 +49,12 @@ struct PopoverContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if let msg = viewModel.statusMessage {
+            if let action = pendingAction {
+                confirmationCard(action)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 8)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            } else if let msg = viewModel.statusMessage {
                 statusToast(msg)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 8)
@@ -53,6 +67,7 @@ struct PopoverContentView: View {
         .frame(width: 360, height: 520)
         .animation(.spring(response: 0.28, dampingFraction: 0.85), value: selectedTab)
         .animation(.easeInOut(duration: 0.2), value: viewModel.statusMessage)
+        .animation(.easeInOut(duration: 0.2), value: pendingAction)
     }
 
     // MARK: - Header Segmented Control
@@ -136,7 +151,7 @@ struct PopoverContentView: View {
                 let hasCleanableJunk = viewModel.estimatedJunkBytes > 0
                 Button {
                     if hasCleanableJunk {
-                        viewModel.quickClean()
+                        pendingAction = .quickClean(estimatedBytes: viewModel.estimatedJunkBytes)
                     } else {
                         viewModel.refreshJunkEstimate()
                     }
@@ -374,7 +389,7 @@ struct PopoverContentView: View {
             Spacer(minLength: 4)
 
             Button {
-                viewModel.cleanTrashAlert(alert)
+                pendingAction = .cleanLeftovers(alert)
             } label: {
                 Text(viewModel.isCleaningLeftovers ? "清理中" : "清理")
                     .font(.system(size: 11, weight: .semibold))
@@ -480,7 +495,7 @@ struct PopoverContentView: View {
                 .frame(width: 62, alignment: .trailing)
 
             Button {
-                viewModel.terminateProcess(proc)
+                pendingAction = .terminateProcess(proc)
             } label: {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 13))
@@ -821,6 +836,99 @@ struct PopoverContentView: View {
     }
 
     // MARK: - Status Toast & Footer Bar
+
+    private func confirmationCard(_ action: PopoverPendingAction) -> some View {
+        let title: String
+        let message: String
+        let confirmTitle: String
+        let tint: Color
+        var detailRoute: String?
+
+        switch action {
+        case .quickClean(let bytes):
+            title = "永久删除约 \(ByteFormatter.formatBytes(bytes)) 的缓存与日志？"
+            message = "只清理「建议清理」项。文件会被直接删除，不进入废纸篓，无法恢复。"
+            confirmTitle = "永久删除"
+            tint = .red
+            detailRoute = "smart_scan"
+        case .terminateProcess(let proc):
+            title = "退出「\(proc.name)」？"
+            message = "未保存的内容可能丢失，应用可能会先询问是否保存。"
+            confirmTitle = "退出"
+            tint = .orange
+        case .cleanLeftovers(let alert):
+            title = "清理「\(alert.appName)」的 \(alert.leftovers.count) 项残留？"
+            message = "共 \(ByteFormatter.formatBytes(alert.totalLeftoverBytes))，将移至废纸篓，可以从废纸篓恢复。"
+            confirmTitle = "移至废纸篓"
+            tint = .orange
+            detailRoute = "uninstaller"
+        }
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 7) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12))
+                    .foregroundColor(tint)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(message)
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            HStack(spacing: 8) {
+                if let route = detailRoute {
+                    Button("查看清单") {
+                        pendingAction = nil
+                        onOpenMainApp(route)
+                    }
+                    .buttonStyle(.link)
+                    .font(.system(size: 11, weight: .medium))
+                }
+
+                Spacer(minLength: 4)
+
+                Button("取消") {
+                    pendingAction = nil
+                }
+                .keyboardShortcut(.cancelAction)
+                .controlSize(.small)
+
+                Button(confirmTitle) {
+                    pendingAction = nil
+                    perform(action)
+                }
+                .controlSize(.small)
+                .tint(tint)
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(tint.opacity(0.10))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(tint.opacity(0.26), lineWidth: 0.8)
+        )
+    }
+
+    private func perform(_ action: PopoverPendingAction) {
+        switch action {
+        case .quickClean:
+            viewModel.quickClean()
+        case .terminateProcess(let proc):
+            viewModel.terminateProcess(proc)
+        case .cleanLeftovers(let alert):
+            viewModel.cleanTrashAlert(alert)
+        }
+    }
 
     private func statusToast(_ message: String) -> some View {
         let tint: Color = viewModel.statusMessageIsWarning ? .orange : .green

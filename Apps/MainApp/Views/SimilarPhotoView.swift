@@ -12,6 +12,7 @@ final class SimilarPhotoViewModel: ObservableObject {
     @Published var currentScanPath = ""
     @Published var scannedPhotos = 0
     @Published var totalCandidates = 0
+    @Published private(set) var wasCancelled = false
     @Published var groups: [SimilarPhotoGroup] = []
     @Published var isTrashing = false
     @Published var bannerMessage: String?
@@ -29,10 +30,6 @@ final class SimilarPhotoViewModel: ObservableObject {
 
     var totalReclaimableBytes: UInt64 {
         groups.reduce(0) { $0 &+ $1.reclaimableBytes }
-    }
-
-    var fullySelectedGroupCount: Int {
-        groups.filter { !$0.photos.isEmpty && $0.photos.allSatisfy(\.isSelected) }.count
     }
 
     var scanScopeLabel: String {
@@ -65,6 +62,7 @@ final class SimilarPhotoViewModel: ObservableObject {
         currentScanPath = "正在扫描照片并计算离线感知哈希..."
         scannedPhotos = 0
         totalCandidates = 0
+        wasCancelled = false
         groups = []
         bannerMessage = nil
 
@@ -82,22 +80,36 @@ final class SimilarPhotoViewModel: ObservableObject {
                     self.isScanning = false
                 }
             }
-            if Task.isCancelled {
-                self.isScanning = false
-            }
         }
     }
 
     func cancelScan() {
+        guard isScanning else { return }
         scanTask?.cancel()
         isScanning = false
+        wasCancelled = true
     }
 
     func togglePhotoSelection(groupID: String, photoID: String) {
         guard let gIdx = groups.firstIndex(where: { $0.id == groupID }),
               let pIdx = groups[gIdx].photos.firstIndex(where: { $0.id == photoID })
         else { return }
+        if isLastKept(groupID: groupID, photoID: photoID) {
+            bannerKind = .warning
+            bannerMessage = "每组相似照片至少要保留一张，请先把另一张改为保留再标记这一张。"
+            return
+        }
         groups[gIdx].photos[pIdx].isSelected.toggle()
+    }
+
+    /// True when `photoID` is the only photo still kept in its group, so marking it would
+    /// move the whole group to the Trash.
+    func isLastKept(groupID: String, photoID: String) -> Bool {
+        guard let group = groups.first(where: { $0.id == groupID }),
+              let photo = group.photos.first(where: { $0.id == photoID }),
+              !photo.isSelected
+        else { return false }
+        return group.photos.filter { !$0.isSelected }.count <= 1
     }
 
     func selectRecommended() {
@@ -115,7 +127,10 @@ final class SimilarPhotoViewModel: ObservableObject {
     }
 
     func trashSelectedPhotos() {
-        let selected = groups.flatMap { $0.photos.filter(\.isSelected) }
+        // Never trash a whole group, even if a selection slipped past `togglePhotoSelection`.
+        let selected = groups
+            .filter { $0.photos.contains { !$0.isSelected } }
+            .flatMap { $0.photos.filter(\.isSelected) }
         guard !selected.isEmpty, !isTrashing else { return }
         isTrashing = true
         Task.detached(priority: .userInitiated) {
@@ -170,6 +185,8 @@ struct SimilarPhotoView: View {
 
             if viewModel.isScanning {
                 scanningView
+            } else if viewModel.wasCancelled {
+                ScanCancelledView(onRescan: { viewModel.startScan() })
             } else {
                 toolbarRow
                 Divider().opacity(0.45)
@@ -179,11 +196,10 @@ struct SimilarPhotoView: View {
             }
         }
         .onAppear {
-            if viewModel.groups.isEmpty && !viewModel.isScanning {
+            if viewModel.groups.isEmpty && !viewModel.isScanning && !viewModel.wasCancelled {
                 viewModel.startScan()
             }
         }
-        .onDisappear { viewModel.cancelScan() }
         .sheet(item: $compareContext) { ctx in
             PhotoGroupCompareSheet(
                 viewModel: viewModel,
@@ -202,11 +218,7 @@ struct SimilarPhotoView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            if viewModel.fullySelectedGroupCount > 0 {
-                Text("⚠️ 注意：有 \(viewModel.fullySelectedGroupCount) 组相似照片已全选删除，确认后这些组将不保留任何照片！预计释放 \(ByteFormatter.formatBytes(viewModel.selectedBytes))（可在废纸篓中恢复）。")
-            } else {
-                Text("预计释放 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。照片将安全移至废纸篓，随时可以恢复。")
-            }
+            Text("预计释放 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。每组至少保留一张，移除的照片可在废纸篓中恢复。")
         }
     }
 
@@ -214,10 +226,7 @@ struct SimilarPhotoView: View {
         ModuleHeaderView(
             title: "相似照片清理",
             subtitle: "100% 本地离线 dHash 感知哈希比对，自动推荐最清晰照片",
-            onBack: {
-                viewModel.cancelScan()
-                onBack()
-            }
+            onBack: onBack
         ) {
             Button {
                 viewModel.pickCustomFolder()
@@ -344,18 +353,14 @@ struct SimilarPhotoView: View {
     }
 
     private func photoGroupCard(_ group: SimilarPhotoGroup) -> some View {
-        let allSelected = !group.photos.isEmpty && group.photos.allSatisfy(\.isSelected)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "photo.on.rectangle.angled")
                     .font(.system(size: 12))
-                    .foregroundColor(allSelected ? .red : .purple)
+                    .foregroundColor(.purple)
                 Text("\(group.photos.count) 张相似照片")
                     .font(.system(size: 13, weight: .semibold))
                 ApplePillBadge(text: "相似度 \(group.similarityPercent)%", tint: .purple)
-                if allSelected {
-                    ApplePillBadge(text: "将删除整组照片", tint: .red)
-                }
                 Spacer()
                 Text("可释放 \(ByteFormatter.formatBytes(group.reclaimableBytes))")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
@@ -393,10 +398,7 @@ struct SimilarPhotoView: View {
                 .fill(Color(nsColor: .controlBackgroundColor).opacity(0.75))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(
-                            allSelected ? Color.red.opacity(0.45) : Color.primary.opacity(0.08),
-                            lineWidth: allSelected ? 1.2 : 0.8
-                        )
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.8)
                 )
         )
     }
@@ -407,6 +409,7 @@ struct SimilarPhotoView: View {
                 AsyncPhotoThumbnail(path: photo.path)
                     .frame(width: 152, height: 108)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .opacity(photo.isSelected ? 0.7 : 1.0)
 
                 HStack {
                     if photo.isRecommendedKeep {
@@ -418,17 +421,14 @@ struct SimilarPhotoView: View {
                             .background(Capsule().fill(Color.green.opacity(0.9)))
                     }
                     Spacer()
-                    Image(systemName: photo.isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(photo.isSelected ? .red : .white)
-                        .shadow(color: .black.opacity(0.45), radius: 2)
+                    PhotoSelectionBadge(isSelected: photo.isSelected)
                 }
                 .padding(6)
             }
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(
-                        photo.isSelected ? Color.red.opacity(0.85) : (photo.isRecommendedKeep ? Color.green.opacity(0.65) : Color.clear),
+                        photo.isSelected ? Color.accentColor : (photo.isRecommendedKeep ? Color.green.opacity(0.65) : Color.clear),
                         lineWidth: 2
                     )
             )
@@ -513,10 +513,6 @@ struct SimilarPhotoView: View {
             .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
             .disabled(viewModel.groups.isEmpty || viewModel.isTrashing)
 
-            if viewModel.fullySelectedGroupCount > 0 {
-                ApplePillBadge(text: "含 \(viewModel.fullySelectedGroupCount) 组全删风险", tint: .red)
-            }
-
             Spacer()
 
             VStack(alignment: .trailing, spacing: 1) {
@@ -580,9 +576,6 @@ private struct PhotoGroupCompareSheet: View {
                         .font(.system(size: 15, weight: .semibold))
                     ApplePillBadge(text: "相似度 \(group.similarityPercent)%", tint: .purple)
                     ApplePillBadge(text: "共 \(group.photos.count) 张", tint: .secondary)
-                    if !group.photos.isEmpty && group.photos.allSatisfy(\.isSelected) {
-                        ApplePillBadge(text: "警告：整组均已标记删除", tint: .red)
-                    }
                     Spacer()
                     Button("完成") {
                         onClose()
@@ -737,6 +730,7 @@ private struct PhotoGroupCompareSheet: View {
     ) -> some View {
         let isSharperThanPeer = peer.map { photo.sharpnessScore > $0.sharpnessScore + 5 } ?? false
         let isHigherResThanPeer = peer.map { photo.pixelCount > $0.pixelCount } ?? false
+        let isLastKept = viewModel.isLastKept(groupID: groupID, photoID: photo.id)
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
@@ -814,8 +808,12 @@ private struct PhotoGroupCompareSheet: View {
                 HStack(spacing: 6) {
                     Image(systemName: photo.isSelected ? "arrow.uturn.backward.circle.fill" : "trash.circle.fill")
                         .font(.system(size: 13))
-                    Text(photo.isSelected ? "已标记移至废纸篓（点击改为保留）" : "当前保留（点击标记移至废纸篓）")
-                        .font(.system(size: 12, weight: .semibold))
+                    Text(
+                        photo.isSelected
+                            ? "已标记移至废纸篓（点击改为保留）"
+                            : (isLastKept ? "本组仅剩这一张保留，不能移除" : "当前保留（点击标记移至废纸篓）")
+                    )
+                    .font(.system(size: 12, weight: .semibold))
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 7)
@@ -830,6 +828,9 @@ private struct PhotoGroupCompareSheet: View {
                 )
             }
             .buttonStyle(.plain)
+            .disabled(isLastKept)
+            .opacity(isLastKept ? 0.6 : 1.0)
+            .help(isLastKept ? "每组至少保留一张照片" : "")
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -108,7 +108,8 @@ public struct LargeFileScanner: Sendable {
                                     currentPath: fullPath,
                                     scannedFiles: scannedFiles,
                                     items: [],
-                                    isFinished: false
+                                    isFinished: false,
+                                    matchedCount: matched.count
                                 )
                             )
                         }
@@ -125,7 +126,8 @@ public struct LargeFileScanner: Sendable {
                             currentPath: "",
                             scannedFiles: scannedFiles,
                             items: matched,
-                            isFinished: true
+                            isFinished: true,
+                            matchedCount: matched.count
                         )
                     )
                 }

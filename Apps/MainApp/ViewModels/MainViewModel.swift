@@ -73,8 +73,13 @@ struct MacQuickHealth: Equatable {
 final class MainViewModel: ObservableObject {
     @Published var screen: AppScreen = .home
     @Published var selectedDestination: SidebarDestination = .smartCare
-    @Published var isExpandedToolbox: Bool = true
-    @Published var isSidebarExpanded: Bool = true
+    /// Window layout choices the user made last time; restored on the next launch.
+    @Published var isExpandedToolbox: Bool = MainViewModel.storedFlag(LayoutKey.expandedToolbox, default: true) {
+        didSet { UserDefaults.standard.set(isExpandedToolbox, forKey: LayoutKey.expandedToolbox) }
+    }
+    @Published var isSidebarExpanded: Bool = MainViewModel.storedFlag(LayoutKey.sidebarExpanded, default: true) {
+        didSet { UserDefaults.standard.set(isSidebarExpanded, forKey: LayoutKey.sidebarExpanded) }
+    }
     @Published var currentScanPath: String = ""
     @Published var progressFraction: Double = 0
     @Published var completedRulesCount: Int = 0
@@ -87,6 +92,9 @@ final class MainViewModel: ObservableObject {
     @Published var selectedFeatureID: String?
     @Published var activeScanCategory: JunkCategory?
     @Published var isMenuBarAgentRunning: Bool = false
+    /// True while a Smart Scan is in progress, whichever screen is showing: the scan keeps
+    /// running when the user moves to another tool.
+    @Published private(set) var isSmartScanRunning: Bool = false
 
     let registeredFeatures: [FeatureDescriptor] = [
         FeatureDescriptor(id: "large_file", iconName: "folder.badge.gearshape", title: "大文件清理", subtitle: "查找 50MB 以上闲置大文件", stage: .ready),
@@ -99,9 +107,19 @@ final class MainViewModel: ObservableObject {
         FeatureDescriptor(id: "network_speed", iconName: "speedometer", title: "网络测速", subtitle: "实时测试下载、上传与延迟抖动", stage: .ready),
     ]
 
+    private enum LayoutKey {
+        static let expandedToolbox = "layout.homeToolboxExpanded"
+        static let sidebarExpanded = "layout.sidebarExpanded"
+    }
+
+    private nonisolated static func storedFlag(_ key: String, default fallback: Bool) -> Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
+    }
+
     private let scanner = JunkScanner()
     private let cleaner = JunkCleaner()
     private var scanTask: Task<Void, Never>?
+    private var scanToken = UUID()
 
     init() {
         refreshQuickHealth()
@@ -202,14 +220,24 @@ final class MainViewModel: ObservableObject {
         currentScanPath = "正在加载清理规则库..."
         errorBanner = nil
         screen = .scanning
+        isSmartScanRunning = true
+        let token = UUID()
+        scanToken = token
 
         scanTask = Task {
+            defer {
+                if self.scanToken == token {
+                    self.isSmartScanRunning = false
+                }
+            }
             let allRules: [CleanerRule]
             do {
                 allRules = try RuleLoader.loadDefaultRules()
             } catch {
                 self.errorBanner = "规则库加载失败：\(error.localizedDescription)"
-                self.screen = .home
+                if case .scanning = self.screen {
+                    self.screen = .home
+                }
                 return
             }
 
@@ -232,24 +260,31 @@ final class MainViewModel: ObservableObject {
 
             if !Task.isCancelled {
                 self.progressFraction = 1.0
-                self.screen = .results
+                // Only move on to the results if the user is still watching the scan;
+                // otherwise they find them the next time they open Smart Scan.
+                if case .scanning = self.screen {
+                    self.screen = .results
+                }
             }
         }
     }
 
     func cancelScanAndReturnHome() {
-        scanTask?.cancel()
-        scanTask = nil
+        if isSmartScanRunning {
+            scanTask?.cancel()
+            scanTask = nil
+            isSmartScanRunning = false
+            scanToken = UUID()
+            // Partial results of a cancelled scan must not pass for a finished one.
+            results = []
+        }
         screen = .home
         refreshQuickHealth()
         refreshMenuBarAgentStatus()
     }
 
+    /// Goes home without stopping anything: a running Smart Scan keeps going in the background.
     func returnHomeKeepingSession() {
-        if case .scanning = screen {
-            scanTask?.cancel()
-            scanTask = nil
-        }
         screen = .home
         refreshQuickHealth()
         refreshMenuBarAgentStatus()
@@ -257,7 +292,9 @@ final class MainViewModel: ObservableObject {
 
     func openSmartScan() {
         if case .scanning = screen { return }
-        if !results.isEmpty {
+        if isSmartScanRunning {
+            screen = .scanning
+        } else if !results.isEmpty {
             screen = .results
         } else {
             startScan()
@@ -351,8 +388,13 @@ final class MainViewModel: ObservableObject {
         Task {
             let summary = await cleaner.clean(results: snapshot)
             self.isCleaning = false
-            self.screen = .cleaned(summary)
             self.refreshQuickHealth()
+            // The cleaned results are stale either way: the next visit to Smart Scan starts
+            // a fresh scan instead of showing them again.
+            self.results = []
+            if case .results = self.screen {
+                self.screen = .cleaned(summary)
+            }
         }
     }
 }

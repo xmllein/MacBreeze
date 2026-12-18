@@ -13,7 +13,6 @@ final class UninstallerViewModel: ObservableObject {
     @Published var isLoadingApps = false
     @Published var isScanningLeftovers = false
     @Published var isUninstalling = false
-    @Published var isTrashWatcherActive = true
     @Published var bannerMessage: String?
     @Published var bannerKind: StatusBannerKind = .success
 
@@ -53,11 +52,6 @@ final class UninstallerViewModel: ObservableObject {
         startTrashWatcherIfNeeded()
     }
 
-    func onDisappear() {
-        leftoverTask?.cancel()
-        trashWatcher.stop()
-    }
-
     func loadApps() {
         guard !isLoadingApps else { return }
         isLoadingApps = true
@@ -65,10 +59,49 @@ final class UninstallerViewModel: ObservableObject {
             let scanned = await appScanner.scanInstalledApps()
             self.apps = scanned
             self.isLoadingApps = false
-            if self.selectedAppID == nil, let first = scanned.first {
-                self.selectApp(first)
+            // Nothing is preselected: the user picks the app to uninstall themselves.
+            if let id = self.selectedAppID, !scanned.contains(where: { $0.id == id }) {
+                self.clearSelection()
             }
         }
+    }
+
+    func clearSelection() {
+        leftoverTask?.cancel()
+        selectedAppID = nil
+        leftovers = []
+        isScanningLeftovers = false
+    }
+
+    /// Live check at the moment of asking, since `InstalledApp.isRunning` is a scan-time snapshot.
+    var selectedAppIsRunning: Bool {
+        guard let app = selectedApp else { return false }
+        return !Self.runningInstances(of: app).isEmpty
+    }
+
+    private static func runningInstances(of app: InstalledApp) -> [NSRunningApplication] {
+        let bundlePath = URL(fileURLWithPath: app.bundlePath).standardizedFileURL.path
+        return NSWorkspace.shared.runningApplications.filter { running in
+            !running.isTerminated && running.bundleURL?.standardizedFileURL.path == bundlePath
+        }
+    }
+
+    /// Asks every running instance of `app` to quit and waits up to `timeout` seconds.
+    /// Returns true once none is left running.
+    private static func quitRunningInstances(of app: InstalledApp, timeout: TimeInterval = 8) async -> Bool {
+        let instances = runningInstances(of: app)
+        guard !instances.isEmpty else { return true }
+        for instance in instances {
+            instance.terminate()
+        }
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if instances.allSatisfy(\.isTerminated) {
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return instances.allSatisfy(\.isTerminated)
     }
 
     func selectApp(_ app: InstalledApp) {
@@ -98,6 +131,12 @@ final class UninstallerViewModel: ObservableObject {
         isUninstalling = true
         let items = leftovers
         Task {
+            guard await Self.quitRunningInstances(of: app) else {
+                self.isUninstalling = false
+                self.bannerKind = .warning
+                self.bannerMessage = "「\(app.name)」仍在运行，未能退出，已取消卸载。请先手动退出该应用后再试。"
+                return
+            }
             let summary = await uninstaller.uninstall(
                 appName: app.name,
                 bundlePath: app.bundlePath,
@@ -120,11 +159,9 @@ final class UninstallerViewModel: ObservableObject {
 
             if !bundleFailed {
                 self.apps.removeAll { $0.id == app.id }
-                self.leftovers = []
-                self.selectedAppID = self.apps.first?.id
-                if let next = self.apps.first {
-                    self.selectApp(next)
-                }
+                // Do not jump to another app: a second click on "uninstall" must never hit
+                // an app the user did not pick.
+                self.clearSelection()
             }
         }
     }
@@ -163,17 +200,13 @@ final class UninstallerViewModel: ObservableObject {
         }
     }
 
-    func toggleTrashWatcher(_ enabled: Bool) {
-        isTrashWatcherActive = enabled
-        if enabled {
-            startTrashWatcherIfNeeded()
-        } else {
-            trashWatcher.stop()
-        }
-    }
+    /// Watches the Trash for as long as the main window is open (this view model lives with it),
+    /// not only while this page is showing. The menu bar agent watches when the window is closed.
+    private var isTrashWatcherStarted = false
 
     private func startTrashWatcherIfNeeded() {
-        guard isTrashWatcherActive else { return }
+        guard !isTrashWatcherStarted else { return }
+        isTrashWatcherStarted = true
         trashWatcher.start { [weak self] alert in
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -219,18 +252,24 @@ struct UninstallerView: View {
             }
         }
         .onAppear { viewModel.onAppear() }
-        .onDisappear { viewModel.onDisappear() }
         .confirmationDialog(
             "确认卸载「\(viewModel.selectedApp?.name ?? "")」？",
             isPresented: $showUninstallConfirm,
             titleVisibility: .visible
         ) {
-            Button("移至废纸篓（可恢复）", role: .destructive) {
+            Button(
+                viewModel.selectedAppIsRunning ? "退出应用并移至废纸篓" : "移至废纸篓（可恢复）",
+                role: .destructive
+            ) {
                 viewModel.uninstallSelectedApp()
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("应用本体及已勾选的关联残留将安全移至废纸篓，共释放 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))。")
+            if viewModel.selectedAppIsRunning {
+                Text("「\(viewModel.selectedApp?.name ?? "")」正在运行，卸载前会先请求它退出，未保存的内容可能需要你在该应用里确认。应用本体及已勾选的关联残留将移至废纸篓，共 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))，可以从废纸篓恢复。")
+            } else {
+                Text("应用本体及已勾选的关联残留将移至废纸篓，共 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))，可以从废纸篓恢复。")
+            }
         }
     }
 
@@ -240,22 +279,6 @@ struct UninstallerView: View {
             subtitle: "深度关联偏好设置、缓存与容器残留 · 支持废纸篓监听",
             onBack: onBack
         ) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(viewModel.isTrashWatcherActive ? Color.green : Color.secondary.opacity(0.4))
-                    .frame(width: 6.5, height: 6.5)
-                Text("废纸篓监听")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundColor(.secondary)
-                Toggle("", isOn: Binding(
-                    get: { viewModel.isTrashWatcherActive },
-                    set: { viewModel.toggleTrashWatcher($0) }
-                ))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-            }
-
             Button {
                 viewModel.loadApps()
                 viewModel.refreshTrashedAlerts()
@@ -485,8 +508,8 @@ struct UninstallerView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 // App bundle row (always included)
                                 HStack(spacing: 10) {
-                                    Image(systemName: "checkmark.square.fill")
-                                        .foregroundColor(.accentColor)
+                                    // The app itself is always removed; shown checked and locked.
+                                    RemovalCheckbox(isSelected: true, isDisabled: true) {}
                                     Image(systemName: "app.badge.fill")
                                         .foregroundColor(.blue)
                                         .frame(width: 18)
@@ -589,13 +612,9 @@ struct UninstallerView: View {
     private func leftoverRow(_ item: AppLeftoverItem) -> some View {
         let isHovered = hoveredLeftoverID == item.id
         return HStack(spacing: 10) {
-            Button {
+            RemovalCheckbox(isSelected: item.isSelected) {
                 viewModel.toggleLeftover(id: item.id)
-            } label: {
-                Image(systemName: item.isSelected ? "checkmark.square.fill" : "square")
-                    .foregroundColor(item.isSelected ? .accentColor : .secondary)
             }
-            .buttonStyle(.plain)
 
             Image(systemName: item.kind.iconName)
                 .font(.system(size: 12))

@@ -157,6 +157,14 @@ final class MainWindowAnimator: ObservableObject {
                     window.frame.width - HomeLayout.compactWidth
                 )
             }
+            if isCompact, !window.styleMask.contains(.fullScreen), window.frame.width > HomeLayout.compactWidth + 0.5 {
+                // The compact layout can be restored from the last session: open at that width
+                // instead of leaving an empty area beside the hero panel.
+                relaxWindowConstraints(window: window)
+                var frame = window.frame
+                frame.size.width = HomeLayout.compactWidth
+                window.setFrame(frame, display: true, animate: false)
+            }
             applyWindowConstraints(window: window, isCompact: isCompact)
         }
 
