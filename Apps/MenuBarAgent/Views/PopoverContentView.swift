@@ -569,24 +569,14 @@ struct PopoverContentView: View {
                     }
                     .frame(height: 5)
 
-                    HStack {
-                        Text("总容量 \(ByteFormatter.formatBytes(viewModel.snapshot.disk.totalBytes)) · 实时监测根目录可用空间")
+                    HStack(spacing: 10) {
+                        Text("总容量 \(ByteFormatter.formatBytes(viewModel.snapshot.disk.totalBytes))")
                             .font(.app(.caption2))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                         Spacer(minLength: 4)
-                        Button {
-                            onOpenMainApp("space_analyze")
-                        } label: {
-                            HStack(spacing: 2) {
-                                Text("空间分析")
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 8.5, weight: .semibold))
-                            }
-                            .font(.app(.caption2, weight: .medium))
-                            .foregroundColor(.accentColor)
-                        }
-                        .buttonStyle(.plain)
+                        diskCardLink("硬件详情", route: "hardware")
+                        diskCardLink("空间分析", route: "space_analyze")
                     }
                 }
                 .padding(12)
@@ -1051,6 +1041,21 @@ struct PopoverContentView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    private func diskCardLink(_ title: String, route: String) -> some View {
+        Button {
+            onOpenMainApp(route)
+        } label: {
+            HStack(spacing: 2) {
+                Text(title)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8.5, weight: .semibold))
+            }
+            .font(.app(.caption2, weight: .medium))
+            .foregroundColor(.accentColor)
+        }
+        .buttonStyle(.plain)
     }
 
     private var cardSurface: some View {

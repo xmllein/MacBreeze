@@ -25,6 +25,7 @@ struct AppSidebarView: View {
         SidebarEntry(id: "startup", title: "开机启动项", icon: "power.circle"),
         SidebarEntry(id: "privacy", title: "隐私设备守护", icon: "lock.shield"),
         SidebarEntry(id: "network_speed", title: "网络测速", icon: "speedometer"),
+        SidebarEntry(id: "hardware", title: "硬件信息", icon: "laptopcomputer"),
     ]
 
     var body: some View {
@@ -198,6 +199,7 @@ struct AppSidebarView: View {
         case .similarPhotos: return "similar_photo"
         case .privacyGuard: return "privacy"
         case .networkSpeed: return "network_speed"
+        case .hardware: return "hardware"
         case .settings: return "settings"
         }
     }

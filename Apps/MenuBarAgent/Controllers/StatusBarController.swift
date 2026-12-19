@@ -266,9 +266,9 @@ private final class StatusBarMetricsView: NSView {
 
     init(frame frameRect: NSRect, settings: MenuBarDisplaySettings) {
         self.displaySettings = settings
-        let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold)
-        let labelFont = NSFont.systemFont(ofSize: 7.5, weight: .medium)
-        let speedFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
+        let valueFont = Self.valueFont(for: settings)
+        let labelFont = NSFont.systemFont(ofSize: MenuBarDisplaySettings.captionPointSize, weight: .regular)
+        let speedFont = Self.speedFont(for: settings)
 
         cpuValueLabel = Self.makeLabel(font: valueFont, color: .labelColor, alignment: .center)
         cpuTitleLabel = Self.makeLabel(font: labelFont, color: .secondaryLabelColor, alignment: .center, text: "CPU")
@@ -314,15 +314,10 @@ private final class StatusBarMetricsView: NSView {
     func apply(settings: MenuBarDisplaySettings) {
         displaySettings = settings
 
-        let metricWidth: CGFloat = settings.compactMode ? 28 : 35
-        let speedWidth: CGFloat = settings.compactMode ? 54 : 62
-        let dividerGap: CGFloat = 5
-        let valueFont = NSFont.monospacedDigitSystemFont(ofSize: settings.compactMode ? 10.0 : 10.5, weight: .semibold)
-        let speedFont = NSFont.monospacedDigitSystemFont(ofSize: settings.compactMode ? 8.0 : 8.5, weight: .medium)
-        cpuValueLabel.font = valueFont
-        memValueLabel.font = valueFont
-        upSpeedLabel.font = speedFont
-        downSpeedLabel.font = speedFont
+        cpuValueLabel.font = Self.valueFont(for: settings)
+        memValueLabel.font = Self.valueFont(for: settings)
+        upSpeedLabel.font = Self.speedFont(for: settings)
+        downSpeedLabel.font = Self.speedFont(for: settings)
 
         let anyVisible = settings.showCPU || settings.showMemory || settings.showNetworkSpeed
         fallbackIconView.isHidden = anyVisible
@@ -332,59 +327,97 @@ private final class StatusBarMetricsView: NSView {
         memTitleLabel.isHidden = !settings.showMemory || settings.compactMode
         upSpeedLabel.isHidden = !settings.showNetworkSpeed
         downSpeedLabel.isHidden = !settings.showNetworkSpeed
+
+        setFrameSize(NSSize(width: settings.estimatedStatusItemWidth, height: max(frame.height, 22)))
+        layoutColumns()
+        privacyDot.isHidden = !(isPrivacyActive && settings.showPrivacyIndicator)
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        layoutColumns()
+    }
+
+    /// Places the columns, centered in the status item's actual height: the menu bar is taller
+    /// on MacBooks with a notch than the classic 22 pt.
+    private func layoutColumns() {
+        let settings = displaySettings
+        let height = max(bounds.height, 22)
+        let metricWidth = settings.metricColumnWidth
+        let speedWidth = settings.speedColumnWidth
+        let dividerGap = MenuBarDisplaySettings.dividerGap
+
+        // Line boxes, a little taller than the point sizes so descenders are not clipped.
+        let valueHeight = ceil(settings.valuePointSize * 1.2)
+        let captionHeight = ceil(MenuBarDisplaySettings.captionPointSize * 1.2)
+        let speedLineHeight = ceil(settings.speedPointSize * 1.2)
+        // The caption tucks slightly under the value, as in a two-line readout.
+        let stackHeight = valueHeight + captionHeight - 2
+        let stackBottom = floor((height - stackHeight) / 2)
+        let singleLineBottom = floor((height - valueHeight) / 2)
+        let speedBottom = floor((height - speedLineHeight * 2 + 1) / 2)
+        let dividerHeight = min(16, height - 8)
+        let dividerBottom = floor((height - dividerHeight) / 2)
+
         div1.isHidden = true
         div2.isHidden = true
 
-        if !anyVisible {
-            fallbackIconView.frame = NSRect(x: 6, y: 3, width: 16, height: 16)
-        } else {
-            var x: CGFloat = 2
-            var dividerIndex = 0
-            let placeDivider: (CGFloat) -> Void = { posX in
-                let target = dividerIndex == 0 ? self.div1 : self.div2
-                target.frame = NSRect(x: posX, y: 4.0, width: 1.0, height: 14.0)
-                target.isHidden = false
-                dividerIndex += 1
-            }
+        let anyVisible = settings.showCPU || settings.showMemory || settings.showNetworkSpeed
+        guard anyVisible else {
+            fallbackIconView.frame = NSRect(x: 6, y: floor((height - 16) / 2), width: 16, height: 16)
+            privacyDot.frame = NSRect(x: max(2, bounds.width - 7.5), y: height - 8.5, width: 5.5, height: 5.5)
+            return
+        }
 
-            if settings.showCPU {
-                if settings.compactMode {
-                    cpuValueLabel.frame = NSRect(x: x, y: 4.5, width: metricWidth, height: 13)
-                } else {
-                    cpuValueLabel.frame = NSRect(x: x, y: 9.5, width: metricWidth, height: 12)
-                    cpuTitleLabel.frame = NSRect(x: x, y: 1.5, width: metricWidth, height: 9)
-                }
-                x += metricWidth
-                if settings.showMemory || settings.showNetworkSpeed {
-                    placeDivider(x + 2)
-                    x += dividerGap
-                }
-            }
+        var x: CGFloat = 2
+        var dividerIndex = 0
+        func placeDivider(at posX: CGFloat) {
+            let target = dividerIndex == 0 ? div1 : div2
+            target.frame = NSRect(x: posX, y: dividerBottom, width: 1.0, height: dividerHeight)
+            target.isHidden = false
+            dividerIndex += 1
+        }
 
-            if settings.showMemory {
-                if settings.compactMode {
-                    memValueLabel.frame = NSRect(x: x, y: 4.5, width: metricWidth, height: 13)
-                } else {
-                    memValueLabel.frame = NSRect(x: x, y: 9.5, width: metricWidth, height: 12)
-                    memTitleLabel.frame = NSRect(x: x, y: 1.5, width: metricWidth, height: 9)
-                }
-                x += metricWidth
-                if settings.showNetworkSpeed {
-                    placeDivider(x + 2)
-                    x += dividerGap
-                }
+        func placeMetric(value: NSTextField, caption: NSTextField) {
+            if settings.compactMode {
+                value.frame = NSRect(x: x, y: singleLineBottom, width: metricWidth, height: valueHeight)
+            } else {
+                caption.frame = NSRect(x: x, y: stackBottom, width: metricWidth, height: captionHeight)
+                value.frame = NSRect(x: x, y: stackBottom + captionHeight - 2, width: metricWidth, height: valueHeight)
             }
+            x += metricWidth
+        }
 
-            if settings.showNetworkSpeed {
-                upSpeedLabel.frame = NSRect(x: x + 1, y: 10.5, width: speedWidth, height: 10.5)
-                downSpeedLabel.frame = NSRect(x: x + 1, y: 1.5, width: speedWidth, height: 10.5)
+        if settings.showCPU {
+            placeMetric(value: cpuValueLabel, caption: cpuTitleLabel)
+            if settings.showMemory || settings.showNetworkSpeed {
+                placeDivider(at: x + 2)
+                x += dividerGap
             }
         }
 
-        let totalWidth = settings.estimatedStatusItemWidth
-        frame = NSRect(x: 0, y: 0, width: totalWidth, height: 22)
-        privacyDot.frame = NSRect(x: max(2, totalWidth - 7.5), y: 14.5, width: 5.5, height: 5.5)
-        privacyDot.isHidden = !(isPrivacyActive && settings.showPrivacyIndicator)
+        if settings.showMemory {
+            placeMetric(value: memValueLabel, caption: memTitleLabel)
+            if settings.showNetworkSpeed {
+                placeDivider(at: x + 2)
+                x += dividerGap
+            }
+        }
+
+        if settings.showNetworkSpeed {
+            downSpeedLabel.frame = NSRect(x: x + 1, y: speedBottom, width: speedWidth, height: speedLineHeight)
+            upSpeedLabel.frame = NSRect(x: x + 1, y: speedBottom + speedLineHeight - 1, width: speedWidth, height: speedLineHeight)
+        }
+
+        privacyDot.frame = NSRect(x: max(2, bounds.width - 7.5), y: height - 8.5, width: 5.5, height: 5.5)
+    }
+
+    private static func valueFont(for settings: MenuBarDisplaySettings) -> NSFont {
+        NSFont.monospacedDigitSystemFont(ofSize: settings.valuePointSize, weight: .medium)
+    }
+
+    private static func speedFont(for settings: MenuBarDisplaySettings) -> NSFont {
+        NSFont.monospacedDigitSystemFont(ofSize: settings.speedPointSize, weight: .regular)
     }
 
     func update(
@@ -657,6 +690,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         menu.addItem(makeMenuItem(title: "应用卸载", action: #selector(menuOpenUninstaller)))
         menu.addItem(makeMenuItem(title: "隐私设备守护", action: #selector(menuOpenPrivacyGuard)))
         menu.addItem(makeMenuItem(title: "网络测速", action: #selector(menuOpenNetworkSpeed)))
+        menu.addItem(makeMenuItem(title: "硬件信息", action: #selector(menuOpenHardware)))
         menu.addItem(.separator())
         menu.addItem(makeMenuItem(title: "设置与权限…", action: #selector(menuOpenSettings)))
         menu.addItem(makeMenuItem(title: "退出菜单栏监控", action: #selector(menuQuitAgent)))
@@ -678,6 +712,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     @objc private func menuOpenUninstaller() { launchMainApp(route: "uninstaller") }
     @objc private func menuOpenPrivacyGuard() { launchMainApp(route: "privacy") }
     @objc private func menuOpenNetworkSpeed() { launchMainApp(route: "network_speed") }
+    @objc private func menuOpenHardware() { launchMainApp(route: "hardware") }
     @objc private func menuOpenSettings() { launchMainApp(route: "settings") }
     @objc private func menuQuitAgent() { NSApp.terminate(nil) }
     @objc private func menuReleaseMemory() {

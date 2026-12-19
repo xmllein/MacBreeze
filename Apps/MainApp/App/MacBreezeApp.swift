@@ -287,6 +287,10 @@ struct MacBreezeApp: App {
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 2))), modifiers: .command)
                 }
 
+                Button("硬件信息") {
+                    _ = viewModel.openFeature(id: "hardware")
+                }
+
                 Divider()
 
                 Button(viewModel.isSidebarExpanded ? "隐藏边栏" : "显示边栏") {

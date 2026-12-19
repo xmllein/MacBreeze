@@ -30,6 +30,7 @@ enum ApplePalette {
         case "startup": return .orange
         case "privacy": return .teal
         case "network_speed": return .green
+        case "hardware": return .gray
         default: return .accentColor
         }
     }
