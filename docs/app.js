@@ -1,5 +1,6 @@
 /**
- * MacBreeze website script: language switch (简 / 繁 / EN), latest release lookup, copy button.
+ * MacBreeze website script: language switch (简 / 繁 / EN), latest release lookup, copy button,
+ * and the scroll effects (parallax, reveal, the live menu bar numbers in the product drawing).
  * Simplified Chinese lives in the HTML itself and is captured on load, so the page reads
  * fine without JavaScript. Other languages are below, keyed by data-i18n / data-i18n-html.
  */
@@ -76,9 +77,9 @@ const I18N = {
     'arch.detail': 'Each feature is its own Swift module (<code>*Kit</code>) that depends only on the shared <code>CoreKit</code> and has its own tests. Folder scans use POSIX <code>fts_open</code>; system metrics come straight from Mach, BSD, and IOKit.',
     'arch.link': 'Read the architecture notes →',
     'arch.agent': 'Menu bar monitor · ~12–25 MB resident',
-    'arch.arrow1': '↓ opens on demand',
+    'arch.arrow1': 'opens on demand',
     'arch.main': 'Main window · quits when closed',
-    'arch.arrow2': '↓ XPC (on demand)',
+    'arch.arrow2': 'XPC (on demand)',
     'arch.helper': 'Root helper · allow-listed paths · quits after 30 s idle',
     'faq.title': 'FAQ',
     'faq.q1': 'Do I need to turn on Full Disk Access?',
@@ -99,6 +100,40 @@ const I18N = {
     'footer.privacy': 'Privacy',
     'footer.issues': 'Report an issue',
     'footer.security': 'Security',
+    'features.eyebrow': 'Everything inside',
+    'f.hardware.t': 'Hardware',
+    'f.hardware.d': 'Model, chip with performance and efficiency cores, memory, disk, display resolution, and battery cycle count and maximum capacity on one page.',
+    'badge.new': 'New',
+    'safety.eyebrow': 'Safety',
+    'safety.undo.t': 'Moved the wrong thing? Undo',
+    'safety.undo.d': 'After a move to the Trash, the message offers Undo, which puts each file back where it was and never over a newer file with the same name.',
+    'privacy.eyebrow': 'Privacy',
+    'arch.eyebrow': 'Architecture',
+    'm.overview': 'Overview',
+    'm.smart': 'Smart Scan',
+    'm.clean': 'Clean',
+    'm.system': 'System',
+    'm.large': 'Large Files',
+    'm.dup': 'Duplicate Files',
+    'm.photo': 'Similar Photos',
+    'm.space': 'Space Analyzer',
+    'm.uninstall': 'Uninstaller',
+    'm.startup': 'Startup Items',
+    'm.privacy': 'Privacy Guard',
+    'm.speed': 'Speed Test',
+    'm.hardware': 'Hardware',
+    'm.free': 'free',
+    'm.junk': 'to clean',
+    'm.scanBtn': 'Start Smart Scan',
+    'm.scanHint': 'Scanning changes nothing · You are asked before anything is deleted',
+    'm.caches': 'App caches',
+    'm.xcode': 'Xcode DerivedData',
+    'm.browser': 'Browser caches',
+    'm.logs': 'System logs',
+    'm.pop.mem': 'Memory',
+    'm.pop.disk': 'Disk',
+    'm.pop.net': 'Network',
+    'm.pop.open': 'Open MacBreeze',
   },
   'zh-TW': {
     'meta.title': 'MacBreeze — 輕量、本機優先的 macOS 清理與選單列監控',
@@ -166,9 +201,9 @@ const I18N = {
     'arch.detail': '每項功能是獨立的 Swift 模組（<code>*Kit</code>），只相依共用的 <code>CoreKit</code>，各有單元測試。檔案夾掃描採用 POSIX <code>fts_open</code>，系統指標直接讀取 Mach、BSD 與 IOKit 介面。',
     'arch.link': '查看架構文件 →',
     'arch.agent': '選單列監控 · 常駐約 12–25 MB',
-    'arch.arrow1': '↓ 依需求開啟',
+    'arch.arrow1': '依需求開啟',
     'arch.main': '主視窗 · 關閉即結束，不佔記憶體',
-    'arch.arrow2': '↓ XPC（依需求）',
+    'arch.arrow2': 'XPC（依需求）',
     'arch.helper': 'root 輔助程式 · 白名單路徑 · 閒置 30 秒結束',
     'faq.title': '常見問題',
     'faq.q1': '需要開啟「完整磁碟取用權限」嗎？',
@@ -189,6 +224,40 @@ const I18N = {
     'footer.privacy': '隱私權政策',
     'footer.issues': '回報問題',
     'footer.security': '安全',
+    'features.eyebrow': '全部功能',
+    'f.hardware.t': '硬體資訊',
+    'f.hardware.d': '型號、晶片的效能核心與節能核心、記憶體、磁碟、顯示器解析度，以及電池循環次數與最大容量，一頁看清。',
+    'badge.new': '新',
+    'safety.eyebrow': '安全',
+    'safety.undo.t': '移錯了？一鍵復原',
+    'safety.undo.d': '移到垃圾桶後，提示裡就有「復原」，把檔案放回原處，絕不覆蓋同名的新檔案。',
+    'privacy.eyebrow': '隱私',
+    'arch.eyebrow': '架構',
+    'm.overview': '概覽',
+    'm.smart': '智慧掃描',
+    'm.clean': '清理',
+    'm.system': '系統',
+    'm.large': '大型檔案清理',
+    'm.dup': '重複檔案清理',
+    'm.photo': '相似照片清理',
+    'm.space': '磁碟空間分析',
+    'm.uninstall': 'App 移除',
+    'm.startup': '開機啟動項目',
+    'm.privacy': '隱私裝置守護',
+    'm.speed': '網路測速',
+    'm.hardware': '硬體資訊',
+    'm.free': '可用',
+    'm.junk': '可清理',
+    'm.scanBtn': '開始智慧掃描',
+    'm.scanHint': '掃描不更動檔案 · 刪除前都會先問你',
+    'm.caches': 'App 快取',
+    'm.xcode': 'Xcode 衍生資料',
+    'm.browser': '瀏覽器快取',
+    'm.logs': '系統日誌',
+    'm.pop.mem': '記憶體',
+    'm.pop.disk': '磁碟',
+    'm.pop.net': '即時網速',
+    'm.pop.open': '打開 MacBreeze',
   },
 };
 
@@ -248,6 +317,133 @@ function setupCopyButtons() {
   });
 }
 
+const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+
+/** Reveal on scroll, parallax layers, the tilting product drawing and the sideways tickers. */
+function setupMotion() {
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const header = document.querySelector('.site-header');
+  const stage = document.querySelector('.stage');
+
+  const reveals = document.querySelectorAll('.reveal');
+  if (reduce || !('IntersectionObserver' in window)) {
+    reveals.forEach((el) => el.classList.add('in'));
+    if (stage) stage.classList.add('on');
+  } else {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('in');
+        io.unobserve(entry.target);
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+    reveals.forEach((el, i) => {
+      el.style.transitionDelay = `${(i % 3) * 70}ms`;
+      io.observe(el);
+    });
+    if (stage) {
+      const stageIO = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting) { stage.classList.add('on'); stageIO.disconnect(); }
+      }, { threshold: 0.25 });
+      stageIO.observe(stage);
+    }
+  }
+
+  // Spotlight that follows the pointer inside each feature tile.
+  document.querySelectorAll('.tile').forEach((tile) => {
+    tile.addEventListener('pointermove', (e) => {
+      const r = tile.getBoundingClientRect();
+      tile.style.setProperty('--mx', `${e.clientX - r.left}px`);
+      tile.style.setProperty('--my', `${e.clientY - r.top}px`);
+    });
+  });
+
+  const layers = [...document.querySelectorAll('[data-speed]')];
+  const fades = [...document.querySelectorAll('[data-fade]')];
+  const tickers = [...document.querySelectorAll('[data-ticker]')];
+  let queued = false;
+
+  function update() {
+    queued = false;
+    const y = window.scrollY;
+    const vh = window.innerHeight;
+    if (header) header.classList.toggle('scrolled', y > 8);
+    if (reduce) return;
+
+    layers.forEach((el) => {
+      const r = el.getBoundingClientRect();
+      // Layers in the hero move with the page; later ones move relative to the middle of the screen.
+      const base = el.closest('.hero') ? y : (r.top + r.height / 2 - vh / 2) - parseFloat(el.style.getPropertyValue('--py') || 0);
+      el.style.setProperty('--py', `${(base * parseFloat(el.dataset.speed)).toFixed(1)}px`);
+    });
+    fades.forEach((el) => { el.style.opacity = String(clamp(1 - y / (vh * 0.45))); });
+
+    if (stage) {
+      const r = stage.getBoundingClientRect();
+      const p = clamp((vh - r.top) / (vh * 0.85));
+      stage.style.setProperty('--tilt', `${((1 - p) * 24).toFixed(2)}deg`);
+      stage.style.setProperty('--lift', `${((1 - p) * 40).toFixed(1)}px`);
+      stage.style.setProperty('--sc', (0.92 + 0.08 * p).toFixed(3));
+    }
+
+    tickers.forEach((el) => {
+      const r = el.getBoundingClientRect();
+      const dir = Number(el.dataset.ticker) || 1;
+      el.style.transform = `translate3d(${((r.top - vh) * 0.35 * dir - (dir > 0 ? 0 : 300)).toFixed(1)}px, 0, 0)`;
+    });
+  }
+
+  const request = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+  window.addEventListener('scroll', request, { passive: true });
+  window.addEventListener('resize', request);
+  update();
+
+  // A slight turn of the drawing toward the pointer, on devices with a mouse.
+  if (!reduce && stage && window.matchMedia('(pointer: fine)').matches) {
+    const hero = document.querySelector('.hero');
+    hero.addEventListener('pointermove', (e) => {
+      const nx = e.clientX / window.innerWidth - 0.5;
+      const ny = e.clientY / window.innerHeight - 0.5;
+      stage.style.setProperty('--ry', `${(nx * 5).toFixed(2)}deg`);
+      stage.style.setProperty('--rx', `${(-ny * 3).toFixed(2)}deg`);
+    });
+    hero.addEventListener('pointerleave', () => {
+      stage.style.setProperty('--ry', '0deg');
+      stage.style.setProperty('--rx', '0deg');
+    });
+  }
+}
+
+/** Made-up readings that drift like the real menu bar, so the drawing feels alive. */
+function setupLiveReadings() {
+  const state = { cpu: 18, mem: 62, up: 6.7, down: 1.5 };
+  const history = Array.from({ length: 40 }, (_, i) => 18 + Math.sin(i / 3) * 6);
+  const speed = (kb) => (kb >= 1000 ? `${(kb / 1024).toFixed(1)} M/s` : `${kb.toFixed(1)} K/s`);
+  const walk = (v, step, lo, hi) => clamp(v + (Math.random() - 0.5) * step, lo, hi);
+
+  function render() {
+    document.querySelectorAll('[data-live="cpu"]').forEach((el) => { el.textContent = `${Math.round(state.cpu)}%`; });
+    document.querySelectorAll('[data-live="mem"]').forEach((el) => { el.textContent = `${Math.round(state.mem)}%`; });
+    document.querySelectorAll('[data-live="up"]').forEach((el) => { el.textContent = speed(state.up); });
+    document.querySelectorAll('[data-live="down"]').forEach((el) => { el.textContent = speed(state.down); });
+    const max = Math.max(...history, 40);
+    const d = history.map((v, i) => `${i ? 'L' : 'M'}${(i / (history.length - 1) * 200).toFixed(1)} ${(42 - v / max * 38).toFixed(1)}`).join(' ');
+    document.querySelectorAll('[data-spark]').forEach((path) => path.setAttribute('d', d));
+  }
+
+  render();
+  setInterval(() => {
+    if (document.hidden) return;
+    state.cpu = walk(state.cpu, 10, 6, 46);
+    state.mem = walk(state.mem, 2, 56, 71);
+    state.up = walk(state.up, 8, 0.4, 60);
+    state.down = Math.random() < 0.12 ? 600 + Math.random() * 2400 : walk(state.down, 30, 0.8, 240);
+    history.push(state.cpu);
+    history.shift();
+    render();
+  }, 1400);
+}
+
 /** Points the download buttons at the latest universal DMG and shows its version. */
 async function loadLatestRelease() {
   const { githubOwner, githubRepo, fallbackVersion } = SITE_CONFIG;
@@ -269,11 +465,14 @@ async function loadLatestRelease() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  document.documentElement.classList.remove('no-js');
   captureDefaults();
   applyLanguage(detectLanguage());
   document.querySelectorAll('[data-lang]').forEach((btn) => {
     btn.addEventListener('click', () => applyLanguage(btn.dataset.lang));
   });
   setupCopyButtons();
+  setupMotion();
+  setupLiveReadings();
   loadLatestRelease();
 });

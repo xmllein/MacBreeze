@@ -1,18 +1,18 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="no-js">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>MacBreeze — 轻量、本地优先的 macOS 清理与菜单栏监控</title>
-  <meta name="description" content="MacBreeze 是免费开源的 macOS 系统清理与菜单栏监控工具：智能扫描、应用卸载、大文件、重复文件、相似照片、磁盘分析、启动项、隐私守护和网络测速。原生 Swift，不需要账号，默认不联网。" />
+  <meta name="description" content="MacBreeze 是免费开源的 macOS 系统清理与菜单栏监控工具：智能扫描、应用卸载、大文件、重复文件、相似照片、磁盘分析、启动项、隐私守护、网络测速和硬件信息。原生 Swift，不需要账号，默认不联网。" />
   <link rel="canonical" href="https://xmllein.github.io/MacBreeze/" />
   <link rel="alternate" hreflang="zh-Hans" href="https://xmllein.github.io/MacBreeze/?lang=zh-CN" />
   <link rel="alternate" hreflang="zh-Hant" href="https://xmllein.github.io/MacBreeze/?lang=zh-TW" />
   <link rel="alternate" hreflang="en" href="https://xmllein.github.io/MacBreeze/?lang=en" />
   <link rel="alternate" hreflang="x-default" href="https://xmllein.github.io/MacBreeze/" />
-  <meta name="theme-color" content="#0e9f9a" />
+  <meta name="theme-color" content="#05080f" />
   <meta property="og:title" content="MacBreeze — A light, local-first cleaner and menu bar monitor for macOS" />
-  <meta property="og:description" content="Free and open-source: Smart Scan, uninstaller, large and duplicate files, similar photos, space analyzer, startup items, privacy guard, and speed test. Native Swift, no account, offline by default." />
+  <meta property="og:description" content="Free and open-source: Smart Scan, uninstaller, large and duplicate files, similar photos, space analyzer, startup items, privacy guard, speed test, and hardware info. Native Swift, no account, offline by default." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://xmllein.github.io/MacBreeze/" />
   <meta property="og:image" content="https://raw.githubusercontent.com/xmllein/MacBreeze/main/Apps/MainApp/Resources/AppIcon.png" />
@@ -21,13 +21,36 @@
   <link rel="apple-touch-icon" href="./app-icon.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body>
+<body class="home">
+  <!-- Icon sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-scan" viewBox="0 0 24 24"><path d="M12 3l1.9 4.9L19 9.8l-5.1 1.9L12 17l-1.9-5.3L5 9.8l5.1-1.9z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4"/></symbol>
+      <symbol id="i-dup" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 4H6.5A2.5 2.5 0 0 0 4 6.5V16"/></symbol>
+      <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 8"/></symbol>
+      <symbol id="i-pie" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.4A9 9 0 0 1 20.6 9H15z"/></symbol>
+      <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+      <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4.2-5"/><circle cx="12" cy="17" r="1"/></symbol>
+      <symbol id="i-bars" viewBox="0 0 24 24"><path d="M3 20h18M6 16v-4M10.5 16V7M15 16v-6M19.5 16V4"/></symbol>
+      <symbol id="i-chip" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
+    </defs>
+  </svg>
+
   <a class="skip-link" href="#main" data-i18n="nav.skip">跳到正文</a>
 
   <header class="site-header">
     <div class="container nav-inner">
       <a href="#top" class="brand" aria-label="MacBreeze">
-        <img src="./app-icon.png" alt="" width="30" height="30" />
+        <img src="./app-icon.png" alt="" width="28" height="28" />
         <span>MacBreeze</span>
         <span class="brand-badge" data-version>v0.1.0</span>
       </a>
@@ -36,115 +59,295 @@
         <li><a href="#safety" data-i18n="nav.safety">安全与隐私</a></li>
         <li><a href="#architecture" data-i18n="nav.architecture">架构</a></li>
         <li><a href="#faq" data-i18n="nav.faq">常见问题</a></li>
-        <li><a href="#download" data-i18n="nav.download">下载</a></li>
       </ul>
       <div class="lang-switch" role="group" aria-label="Language">
         <button type="button" data-lang="zh-CN" aria-pressed="true">简</button>
         <button type="button" data-lang="zh-TW" aria-pressed="false">繁</button>
         <button type="button" data-lang="en" aria-pressed="false">EN</button>
       </div>
+      <a class="btn btn-primary btn-sm nav-cta" href="#download" data-i18n="nav.download">下载</a>
     </div>
   </header>
 
   <main id="main">
+    <!-- Hero -->
     <section class="hero" id="top">
-      <div class="container">
-        <img class="hero-icon" src="./app-icon.png" alt="MacBreeze" width="112" height="112" />
-        <div class="pill" data-i18n="hero.pill">原生 Swift · macOS 13+ · 免费开源</div>
+      <div class="hero-bg" aria-hidden="true">
+        <div class="grid-floor" data-speed="0.12"></div>
+        <div class="orb orb-a" data-speed="0.35"></div>
+        <div class="orb orb-b" data-speed="0.22"></div>
+        <div class="orb orb-c" data-speed="0.5"></div>
+        <div class="stars" data-speed="0.08"></div>
+      </div>
+
+      <div class="container hero-copy" data-speed="0.18" data-fade>
+        <div class="hero-icon-wrap">
+          <img class="hero-icon" src="./app-icon.png" alt="MacBreeze" width="104" height="104" />
+        </div>
+        <div class="pill"><span class="pill-dot"></span><span data-i18n="hero.pill">原生 Swift · macOS 13+ · 免费开源</span></div>
         <h1><span data-i18n="hero.title1">让你的 Mac</span><br /><span class="accent" data-i18n="hero.title2">清爽又安心</span></h1>
         <p class="lead" data-i18n="hero.lead">扫描缓存与残留、找出大文件和重复照片、实时看住 CPU 与内存。每次删除前都先列出明细，大部分内容进废纸篓，可以找回。不需要账号，默认不联网。</p>
         <div class="hero-actions">
-          <a class="btn btn-primary" data-download href="https://github.com/xmllein/MacBreeze/releases/latest" data-i18n="hero.download">下载 macOS 版</a>
-          <a class="btn btn-ghost" href="https://github.com/xmllein/MacBreeze" data-i18n="hero.github">在 GitHub 查看源码</a>
+          <a class="btn btn-primary btn-lg" data-download href="https://github.com/xmllein/MacBreeze/releases/latest"><svg class="ic"><use href="#i-down"/></svg><span data-i18n="hero.download">下载 macOS 版</span></a>
+          <a class="btn btn-glass btn-lg" href="https://github.com/xmllein/MacBreeze"><svg class="ic"><use href="#i-code"/></svg><span data-i18n="hero.github">在 GitHub 查看源码</span></a>
         </div>
         <div class="brew">
+          <span class="brew-prompt" aria-hidden="true">$</span>
           <code id="brew-cmd">brew tap xmllein/macbreeze https://github.com/xmllein/MacBreeze &amp;&amp; brew install --cask macbreeze</code>
           <button type="button" class="copy-btn" data-copy="#brew-cmd" data-i18n="hero.copy">复制</button>
         </div>
+      </div>
 
-        <div class="metrics">
-          <div class="metric"><strong>12–25 MB</strong><span data-i18n="metrics.memory">菜单栏常驻内存</span></div>
-          <div class="metric"><strong>0</strong><span data-i18n="metrics.telemetry">遥测与账号</span></div>
-          <div class="metric"><strong>10</strong><span data-i18n="metrics.tools">项清理与系统工具</span></div>
-          <div class="metric"><strong>MIT</strong><span data-i18n="metrics.license">开源许可证</span></div>
+      <!-- Product stage: a drawing of the app, built in HTML so it follows the language switch -->
+      <div class="container stage-wrap">
+        <div class="stage" aria-hidden="true">
+          <div class="menubar">
+            <span class="mb-apple"></span>
+            <span class="mb-spacer"></span>
+            <div class="mb-metrics">
+              <div class="mb-stack"><b data-live="cpu">18%</b><i>CPU</i></div>
+              <span class="mb-div"></span>
+              <div class="mb-stack"><b data-live="mem">62%</b><i>MEM</i></div>
+              <span class="mb-div"></span>
+              <div class="mb-speeds"><span>↑ <em data-live="up">6.7 K/s</em></span><span>↓ <em data-live="down">1.5 K/s</em></span></div>
+            </div>
+            <span class="mb-clock">10:12</span>
+          </div>
+
+          <div class="window">
+            <div class="win-sidebar">
+              <div class="lights"><i></i><i></i><i></i></div>
+              <div class="sb-item active"><svg class="ic"><use href="#i-bars"/></svg><span data-i18n="m.overview">概览</span></div>
+              <div class="sb-item"><svg class="ic"><use href="#i-scan"/></svg><span data-i18n="m.smart">智能扫描</span></div>
+              <div class="sb-head" data-i18n="m.clean">清理</div>
+              <div class="sb-item"><svg class="ic t-blue"><use href="#i-file"/></svg><span data-i18n="m.large">大文件清理</span></div>
+              <div class="sb-item"><svg class="ic t-cyan"><use href="#i-dup"/></svg><span data-i18n="m.dup">重复文件清理</span></div>
+              <div class="sb-item"><svg class="ic t-purple"><use href="#i-photo"/></svg><span data-i18n="m.photo">相似照片清理</span></div>
+              <div class="sb-item"><svg class="ic t-indigo"><use href="#i-pie"/></svg><span data-i18n="m.space">磁盘空间分析</span></div>
+              <div class="sb-head" data-i18n="m.system">系统</div>
+              <div class="sb-item"><svg class="ic t-red"><use href="#i-trash"/></svg><span data-i18n="m.uninstall">应用卸载</span></div>
+              <div class="sb-item"><svg class="ic t-orange"><use href="#i-power"/></svg><span data-i18n="m.startup">开机启动项</span></div>
+              <div class="sb-item"><svg class="ic t-teal"><use href="#i-shield"/></svg><span data-i18n="m.privacy">隐私设备守护</span></div>
+              <div class="sb-item"><svg class="ic t-green"><use href="#i-gauge"/></svg><span data-i18n="m.speed">网络测速</span></div>
+              <div class="sb-item"><svg class="ic t-gray"><use href="#i-chip"/></svg><span data-i18n="m.hardware">硬件信息</span></div>
+            </div>
+            <div class="win-main">
+              <div class="win-title" data-i18n="m.overview">概览</div>
+              <div class="win-hero">
+                <div class="ring">
+                  <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" class="ring-track"/><circle cx="60" cy="60" r="50" class="ring-fill"/></svg>
+                  <div class="ring-label"><b>186 GB</b><span data-i18n="m.free">可用</span></div>
+                </div>
+                <div class="win-cta">
+                  <div class="win-junk"><b>8.4 GB</b> <span data-i18n="m.junk">可清理</span></div>
+                  <div class="scan-btn" data-i18n="m.scanBtn">开始智能扫描</div>
+                  <div class="win-hint" data-i18n="m.scanHint">扫描不改动文件 · 删除前都会先问你</div>
+                </div>
+              </div>
+              <div class="win-rows">
+                <div class="row"><span data-i18n="m.caches">应用缓存</span><i style="--w:72%"></i><b>3.9 GB</b></div>
+                <div class="row"><span data-i18n="m.xcode">Xcode 派生数据</span><i style="--w:48%"></i><b>2.6 GB</b></div>
+                <div class="row"><span data-i18n="m.browser">浏览器缓存</span><i style="--w:22%"></i><b>1.2 GB</b></div>
+                <div class="row"><span data-i18n="m.logs">系统日志</span><i style="--w:12%"></i><b>0.7 GB</b></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="popover" data-speed="-0.06">
+            <div class="pop-gauges">
+              <div class="gauge" style="--v:.18"><b data-live="cpu">18%</b><span>CPU</span></div>
+              <div class="gauge" style="--v:.62"><b data-live="mem">62%</b><span data-i18n="m.pop.mem">内存</span></div>
+              <div class="gauge" style="--v:.62"><b>62%</b><span data-i18n="m.pop.disk">磁盘</span></div>
+            </div>
+            <div class="pop-card">
+              <div class="pop-head"><span data-i18n="m.pop.net">实时网速</span><span class="pop-speed">↓ <em data-live="down">1.5 K/s</em></span></div>
+              <svg class="spark" viewBox="0 0 200 44" preserveAspectRatio="none"><path data-spark d="M0 40 L200 40"/></svg>
+            </div>
+            <div class="pop-open" data-i18n="m.pop.open">打开 MacBreeze</div>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="block alt" id="features">
+    <!-- Metrics -->
+    <section class="metrics-band">
+      <div class="container metrics">
+        <div class="metric reveal"><strong>12–25<small> MB</small></strong><span data-i18n="metrics.memory">菜单栏常驻内存</span></div>
+        <div class="metric reveal"><strong>0</strong><span data-i18n="metrics.telemetry">遥测与账号</span></div>
+        <div class="metric reveal"><strong>11</strong><span data-i18n="metrics.tools">项清理与系统工具</span></div>
+        <div class="metric reveal"><strong>MIT</strong><span data-i18n="metrics.license">开源许可证</span></div>
+      </div>
+    </section>
+
+    <!-- Features (bento) -->
+    <section class="block" id="features">
       <div class="container">
-        <div class="section-head">
+        <div class="section-head reveal">
+          <div class="eyebrow" data-i18n="features.eyebrow">全部功能</div>
           <h2 data-i18n="features.title">一个应用，管好存储与系统</h2>
           <p data-i18n="features.subtitle">每项功能都是独立模块，先扫描、后确认，再动手。</p>
         </div>
-        <div class="grid">
-          <article class="card"><div class="icon" aria-hidden="true">🧹</div><h3 data-i18n="f.scan.t">智能扫描</h3><p data-i18n="f.scan.d">按开放的 JSON 规则扫描系统缓存、日志、安装包、iOS 备份，以及 Xcode、VS Code、微信、浏览器等应用缓存。</p></article>
-          <article class="card"><div class="icon" aria-hidden="true">🗑️</div><h3 data-i18n="f.uninstall.t">应用卸载</h3><p data-i18n="f.uninstall.d">连同偏好设置、缓存、容器和启动代理一起移到废纸篓；拖进废纸篓的应用也会提示清理残留。</p></article>
-          <article class="card"><div class="icon" aria-hidden="true">📦</div><h3 data-i18n="f.large.t">大文件</h3><p data-i18n="f.large.d">找出 50 MB 以上的文件并按类型分类，挑出不再需要的。</p></article>
-          <article class="card"><div class="icon" aria-hidden="true">🪞</div><h3 data-i18n="f.dup.t">重复文件</h3><p data-i18n="f.dup.d">大小、首尾抽样、完整 SHA-256 三步校验，只把内容完全相同的文件归为一组。</p></article>
-          <article class="card"><div class="icon" aria-hidden="true">🖼️</div><h3 data-i18n="f.photo.t">相似照片</h3><p data-i18n="f.photo.d">离线感知哈希分组连拍与近似照片，按清晰度推荐保留哪一张。</p></article>
-          <article class="card"><div class="icon" aria-hidden="true">🗂️</div><h3 data-i18n="f.space.t">磁盘空间分析</h3><p data-i18n="f.space.d">逐层展开目录，看清空间都去了哪里。</p></article>
-          <article class="card"><div class="icon" aria-hidden="true">⏻</div><h3 data-i18n="f.startup.t">开机启动项</h3><p data-i18n="f.startup.d">查看启动代理与守护进程，停用或移除不需要的用户级启动项。</p></article>
-          <article class="card"><div class="icon" aria-hidden="true">🛡️</div><h3 data-i18n="f.privacy.t">隐私设备守护</h3><p data-i18n="f.privacy.d">摄像头、麦克风或屏幕录制被占用时立即提醒，并提示可能在使用的应用。</p></article>
-          <article class="card"><div class="icon" aria-hidden="true">📶</div><h3 data-i18n="f.speed.t">网络测速</h3><p data-i18n="f.speed.d">延迟、抖动、下载与上传速度，并保留历史记录。</p></article>
-          <article class="card"><div class="icon" aria-hidden="true">📊</div><h3 data-i18n="f.menubar.t">菜单栏监控</h3><p data-i18n="f.menubar.d">CPU、内存压力、网速、磁盘、温度与风扇、高占用进程，一眼看全。</p></article>
+
+        <div class="bento">
+          <article class="tile tile-xl reveal" style="--tint:var(--c-accent)">
+            <div class="tile-copy">
+              <div class="tile-icon"><svg class="ic"><use href="#i-scan"/></svg></div>
+              <h3 data-i18n="f.scan.t">智能扫描</h3>
+              <p data-i18n="f.scan.d">按开放的 JSON 规则扫描系统缓存、日志、安装包、iOS 备份，以及 Xcode、VS Code、微信、浏览器等应用缓存。</p>
+            </div>
+            <div class="viz-rules" aria-hidden="true">
+              <div class="vr"><span data-i18n="m.caches">应用缓存</span><i style="--w:86%"></i><b>3.9 GB</b></div>
+              <div class="vr"><span data-i18n="m.xcode">Xcode 派生数据</span><i style="--w:60%"></i><b>2.6 GB</b></div>
+              <div class="vr"><span data-i18n="m.browser">浏览器缓存</span><i style="--w:30%"></i><b>1.2 GB</b></div>
+              <div class="vr"><span data-i18n="m.logs">系统日志</span><i style="--w:16%"></i><b>0.7 GB</b></div>
+            </div>
+          </article>
+
+          <article class="tile tile-lg reveal" style="--tint:var(--c-mint)">
+            <div class="tile-copy">
+              <div class="tile-icon"><svg class="ic"><use href="#i-bars"/></svg></div>
+              <h3 data-i18n="f.menubar.t">菜单栏监控</h3>
+              <p data-i18n="f.menubar.d">CPU、内存压力、网速、磁盘、温度与风扇、高占用进程，一眼看全。</p>
+            </div>
+            <div class="viz-menubar" aria-hidden="true">
+              <div class="mb-stack"><b data-live="cpu">18%</b><i>CPU</i></div>
+              <span class="mb-div"></span>
+              <div class="mb-stack"><b data-live="mem">62%</b><i>MEM</i></div>
+              <span class="mb-div"></span>
+              <div class="mb-speeds"><span>↑ <em data-live="up">6.7 K/s</em></span><span>↓ <em data-live="down">1.5 K/s</em></span></div>
+            </div>
+            <svg class="spark spark-lg" viewBox="0 0 200 44" preserveAspectRatio="none" aria-hidden="true"><path data-spark d="M0 40 L200 40"/></svg>
+          </article>
+
+          <article class="tile reveal" style="--tint:var(--c-purple)">
+            <div class="tile-icon"><svg class="ic"><use href="#i-photo"/></svg></div>
+            <h3 data-i18n="f.photo.t">相似照片</h3>
+            <p data-i18n="f.photo.d">离线感知哈希分组连拍与近似照片，按清晰度推荐保留哪一张。</p>
+            <div class="viz-photos" aria-hidden="true"><i></i><i></i><i class="keep"></i></div>
+          </article>
+
+          <article class="tile reveal" style="--tint:var(--c-red)">
+            <div class="tile-icon"><svg class="ic"><use href="#i-trash"/></svg></div>
+            <h3 data-i18n="f.uninstall.t">应用卸载</h3>
+            <p data-i18n="f.uninstall.d">连同偏好设置、缓存、容器和启动代理一起移到废纸篓；拖进废纸篓的应用也会提示清理残留。</p>
+          </article>
+
+          <article class="tile reveal" style="--tint:var(--c-silver)">
+            <div class="tile-icon"><svg class="ic"><use href="#i-chip"/></svg></div>
+            <h3><span data-i18n="f.hardware.t">硬件信息</span> <span class="new" data-i18n="badge.new">新</span></h3>
+            <p data-i18n="f.hardware.d">型号、芯片的性能核与能效核、内存、磁盘、显示器分辨率，以及电池循环次数与最大容量，一页看清。</p>
+          </article>
+
+          <article class="tile tile-sm reveal" style="--tint:var(--c-blue)">
+            <div class="tile-icon"><svg class="ic"><use href="#i-file"/></svg></div>
+            <h3 data-i18n="f.large.t">大文件</h3>
+            <p data-i18n="f.large.d">找出 50 MB 以上的文件并按类型分类，挑出不再需要的。</p>
+          </article>
+          <article class="tile tile-sm reveal" style="--tint:var(--c-cyan)">
+            <div class="tile-icon"><svg class="ic"><use href="#i-dup"/></svg></div>
+            <h3 data-i18n="f.dup.t">重复文件</h3>
+            <p data-i18n="f.dup.d">大小、首尾抽样、完整 SHA-256 三步校验，只把内容完全相同的文件归为一组。</p>
+          </article>
+          <article class="tile tile-sm reveal" style="--tint:var(--c-indigo)">
+            <div class="tile-icon"><svg class="ic"><use href="#i-pie"/></svg></div>
+            <h3 data-i18n="f.space.t">磁盘空间分析</h3>
+            <p data-i18n="f.space.d">逐层展开目录，看清空间都去了哪里。</p>
+          </article>
+          <article class="tile tile-sm reveal" style="--tint:var(--c-orange)">
+            <div class="tile-icon"><svg class="ic"><use href="#i-power"/></svg></div>
+            <h3 data-i18n="f.startup.t">开机启动项</h3>
+            <p data-i18n="f.startup.d">查看启动代理与守护进程，停用或移除不需要的用户级启动项。</p>
+          </article>
+          <article class="tile tile-sm reveal" style="--tint:var(--c-teal)">
+            <div class="tile-icon"><svg class="ic"><use href="#i-shield"/></svg></div>
+            <h3 data-i18n="f.privacy.t">隐私设备守护</h3>
+            <p data-i18n="f.privacy.d">摄像头、麦克风或屏幕录制被占用时立即提醒，并提示可能在使用的应用。</p>
+          </article>
+          <article class="tile tile-sm reveal" style="--tint:var(--c-green)">
+            <div class="tile-icon"><svg class="ic"><use href="#i-gauge"/></svg></div>
+            <h3 data-i18n="f.speed.t">网络测速</h3>
+            <p data-i18n="f.speed.d">延迟、抖动、下载与上传速度，并保留历史记录。</p>
+          </article>
         </div>
       </div>
     </section>
 
+    <!-- Ticker: tool names drift sideways as the page scrolls -->
+    <div class="ticker-band" aria-hidden="true">
+      <div class="ticker" data-ticker="1">
+        <span data-i18n="f.scan.t">智能扫描</span><span data-i18n="f.uninstall.t">应用卸载</span><span data-i18n="f.large.t">大文件</span><span data-i18n="f.dup.t">重复文件</span><span data-i18n="f.photo.t">相似照片</span><span data-i18n="f.space.t">磁盘空间分析</span><span data-i18n="f.scan.t">智能扫描</span><span data-i18n="f.uninstall.t">应用卸载</span>
+      </div>
+      <div class="ticker ticker-outline" data-ticker="-1">
+        <span data-i18n="f.startup.t">开机启动项</span><span data-i18n="f.privacy.t">隐私设备守护</span><span data-i18n="f.speed.t">网络测速</span><span data-i18n="f.menubar.t">菜单栏监控</span><span data-i18n="f.hardware.t">硬件信息</span><span data-i18n="f.startup.t">开机启动项</span><span data-i18n="f.privacy.t">隐私设备守护</span>
+      </div>
+    </div>
+
+    <!-- Safety: the heading stays put while the steps scroll past -->
     <section class="block" id="safety">
-      <div class="container split">
-        <div>
-          <div class="section-head" style="text-align:left;margin:0 0 24px">
-            <h2 data-i18n="safety.title">删得放心</h2>
-            <p data-i18n="safety.subtitle">清理工具最重要的是不删错东西。</p>
-          </div>
-          <ul class="checklist">
-            <li><div><strong data-i18n="safety.preview.t">先看明细，再确认</strong><span data-i18n="safety.preview.d">扫描结果逐项列出，“建议清理”才默认勾选。</span></div></li>
-            <li><div><strong data-i18n="safety.trash.t">优先进废纸篓</strong><span data-i18n="safety.trash.d">卸载残留、大文件、重复文件、相似照片都移到废纸篓，可以找回。</span></div></li>
-            <li><div><strong data-i18n="safety.guard.t">路径安全检查</strong><span data-i18n="safety.guard.d">系统目录、主目录本身，以及桌面、文稿、下载等顶层文件夹一律拒绝删除。</span></div></li>
-            <li><div><strong data-i18n="safety.exact.t">只删规则命中的内容</strong><span data-i18n="safety.exact.d">按扩展名清理时逐个删除匹配文件，排除的子目录原样保留。</span></div></li>
-          </ul>
+      <div class="container sticky-split">
+        <div class="sticky-col">
+          <div class="eyebrow" data-i18n="safety.eyebrow">安全</div>
+          <h2 class="big" data-i18n="safety.title">删得放心</h2>
+          <p class="sub" data-i18n="safety.subtitle">清理工具最重要的是不删错东西。</p>
+          <div class="sticky-glow" aria-hidden="true"></div>
         </div>
-        <div>
-          <div class="section-head" style="text-align:left;margin:0 0 24px">
-            <h2 data-i18n="privacy.title">默认不联网</h2>
-            <p data-i18n="privacy.subtitle">你的文件列表只留在你的 Mac 上。</p>
-          </div>
-          <ul class="checklist">
-            <li><div><strong data-i18n="privacy.noaccount.t">没有账号、遥测和统计</strong><span data-i18n="privacy.noaccount.d">不收集任何使用数据。</span></div></li>
-            <li><div><strong data-i18n="privacy.network.t">唯一的网络请求：你点击的测速</strong><span data-i18n="privacy.network.d">测速时连接 Cloudflare 与 Apple 的测速地址，不上传个人数据。</span></div></li>
-            <li><div><strong data-i18n="privacy.local.t">设置与规则存在本机</strong><span data-i18n="privacy.local.d">随时可以在“设置与权限”中查看和修改。</span></div></li>
-          </ul>
-          <p style="margin-top:20px"><a href="./privacy.html" data-i18n="privacy.link">阅读完整隐私政策 →</a></p>
+        <div class="steps">
+          <article class="step reveal"><div class="step-ic"><svg class="ic"><use href="#i-eye"/></svg></div><div><h3 data-i18n="safety.preview.t">先看明细，再确认</h3><p data-i18n="safety.preview.d">扫描结果逐项列出，“建议清理”才默认勾选。</p></div></article>
+          <article class="step reveal"><div class="step-ic"><svg class="ic"><use href="#i-trash"/></svg></div><div><h3 data-i18n="safety.trash.t">优先进废纸篓</h3><p data-i18n="safety.trash.d">卸载残留、大文件、重复文件、相似照片都移到废纸篓，可以找回。</p></div></article>
+          <article class="step reveal"><div class="step-ic"><svg class="ic"><use href="#i-undo"/></svg></div><div><h3 data-i18n="safety.undo.t">移错了？一键撤销</h3><p data-i18n="safety.undo.d">移到废纸篓后，提示里就有「撤销」，把文件放回原处，绝不覆盖同名的新文件。</p></div></article>
+          <article class="step reveal"><div class="step-ic"><svg class="ic"><use href="#i-lock"/></svg></div><div><h3 data-i18n="safety.guard.t">路径安全检查</h3><p data-i18n="safety.guard.d">系统目录、主目录本身，以及桌面、文稿、下载等顶层文件夹一律拒绝删除。</p></div></article>
+          <article class="step reveal"><div class="step-ic"><svg class="ic"><use href="#i-target"/></svg></div><div><h3 data-i18n="safety.exact.t">只删规则命中的内容</h3><p data-i18n="safety.exact.d">按扩展名清理时逐个删除匹配文件，排除的子目录原样保留。</p></div></article>
         </div>
       </div>
     </section>
 
-    <section class="block alt" id="architecture">
-      <div class="container split">
-        <div>
-          <div class="section-head" style="text-align:left;margin:0 0 16px">
-            <h2 data-i18n="arch.title">三进程，轻量常驻</h2>
-            <p data-i18n="arch.subtitle">参考 lemon-cleaner、Stats 与 Pearcleaner 的设计：只有菜单栏组件常驻，主窗口关掉就退出，需要 root 的操作交给按需启动的特权助手。</p>
+    <!-- Privacy -->
+    <section class="block" id="privacy">
+      <div class="container">
+        <div class="privacy-panel reveal">
+          <div class="zero" aria-hidden="true" data-speed="-0.05">0</div>
+          <div class="privacy-copy">
+            <div class="eyebrow" data-i18n="privacy.eyebrow">隐私</div>
+            <h2 data-i18n="privacy.title">默认不联网</h2>
+            <p class="sub" data-i18n="privacy.subtitle">你的文件列表只留在你的 Mac 上。</p>
+            <ul class="checklist">
+              <li><div><strong data-i18n="privacy.noaccount.t">没有账号、遥测和统计</strong><span data-i18n="privacy.noaccount.d">不收集任何使用数据。</span></div></li>
+              <li><div><strong data-i18n="privacy.network.t">唯一的网络请求：你点击的测速</strong><span data-i18n="privacy.network.d">测速时连接 Cloudflare 与 Apple 的测速地址，不上传个人数据。</span></div></li>
+              <li><div><strong data-i18n="privacy.local.t">设置与规则存在本机</strong><span data-i18n="privacy.local.d">随时可以在“设置与权限”中查看和修改。</span></div></li>
+            </ul>
+            <p class="more"><a href="./privacy.html" data-i18n="privacy.link">阅读完整隐私政策 →</a></p>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture -->
+    <section class="block" id="architecture">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="eyebrow" data-i18n="arch.eyebrow">架构</div>
+          <h2 data-i18n="arch.title">三进程，轻量常驻</h2>
+          <p data-i18n="arch.subtitle">参考 lemon-cleaner、Stats 与 Pearcleaner 的设计：只有菜单栏组件常驻，主窗口关掉就退出，需要 root 的操作交给按需启动的特权助手。</p>
+        </div>
+        <div class="arch reveal" aria-label="Architecture">
+          <div class="proc"><div class="proc-dot live"></div><b>MenuBarAgent</b><small data-i18n="arch.agent">菜单栏监控 · 常驻约 12–25 MB</small></div>
+          <div class="link"><span data-i18n="arch.arrow1">按需打开</span></div>
+          <div class="proc"><div class="proc-dot"></div><b>MacBreeze</b><small data-i18n="arch.main">主窗口 · 关闭即退出，不占内存</small></div>
+          <div class="link"><span data-i18n="arch.arrow2">XPC（按需）</span></div>
+          <div class="proc"><div class="proc-dot"></div><b>PrivilegedHelper</b><small data-i18n="arch.helper">root 助手 · 白名单路径 · 空闲 30 秒退出</small></div>
+        </div>
+        <div class="arch-foot reveal">
           <p data-i18n-html="arch.detail">每项功能是独立的 Swift 模块（<code>*Kit</code>），只依赖公共的 <code>CoreKit</code>，各自有单元测试。目录扫描基于 POSIX <code>fts_open</code>，系统指标直接读取 Mach、BSD 与 IOKit 接口。</p>
           <p><a href="https://github.com/xmllein/MacBreeze/blob/main/docs/ARCHITECTURE.md" data-i18n="arch.link">查看架构文档 →</a></p>
         </div>
-        <div class="arch" aria-label="Architecture">
-          <div class="proc"><b>MenuBarAgent</b> <small data-i18n="arch.agent">菜单栏监控 · 常驻约 12–25 MB</small></div>
-          <div class="arrow" data-i18n="arch.arrow1">↓ 按需打开</div>
-          <div class="proc"><b>MacBreeze</b> <small data-i18n="arch.main">主窗口 · 关闭即退出，不占内存</small></div>
-          <div class="arrow" data-i18n="arch.arrow2">↓ XPC（按需）</div>
-          <div class="proc"><b>PrivilegedHelper</b> <small data-i18n="arch.helper">root 助手 · 白名单路径 · 空闲 30 秒退出</small></div>
-        </div>
       </div>
     </section>
 
+    <!-- FAQ -->
     <section class="block" id="faq">
       <div class="container">
-        <div class="section-head"><h2 data-i18n="faq.title">常见问题</h2></div>
-        <div class="faq">
+        <div class="section-head reveal"><h2 data-i18n="faq.title">常见问题</h2></div>
+        <div class="faq reveal">
           <details><summary data-i18n="faq.q1">需要开启“完全磁盘访问权限”吗？</summary><p data-i18n="faq.a1">建议开启。没有它，macOS 会挡住部分缓存和容器目录，扫描会跳过这些位置，其余功能照常可用。</p></details>
           <details><summary data-i18n="faq.q2">智能扫描清理的东西还能找回吗？</summary><p data-i18n="faq.a2">智能扫描清理的是缓存和日志，直接删除，不进废纸篓；应用会在需要时重新生成它们。“谨慎清理”项（废纸篓、下载目录安装包、iOS 备份）默认不勾选，请确认后再选。</p></details>
           <details><summary data-i18n="faq.q3">为什么系统诊断日志显示“未就绪”？</summary><p data-i18n="faq.a3">清理系统级目录需要特权助手，它默认不安装。到“设置与权限”点击“安装助手”，并在“系统设置 → 通用 → 登录项”中允许即可；未安装时这些项会跳过，其他清理不受影响。</p></details>
@@ -154,15 +357,16 @@
       </div>
     </section>
 
-    <section class="block alt download" id="download">
-      <div class="container">
-        <div class="section-head">
-          <h2 data-i18n="download.title">免费下载 MacBreeze</h2>
-          <p data-i18n="download.subtitle">Apple Silicon 与 Intel 通用，开源免费。</p>
-        </div>
+    <!-- Download -->
+    <section class="download" id="download">
+      <div class="download-glow" aria-hidden="true" data-speed="-0.1"></div>
+      <div class="container reveal">
+        <img class="download-icon" src="./app-icon.png" alt="" width="88" height="88" />
+        <h2 data-i18n="download.title">免费下载 MacBreeze</h2>
+        <p class="sub" data-i18n="download.subtitle">Apple Silicon 与 Intel 通用，开源免费。</p>
         <div class="hero-actions">
-          <a class="btn btn-primary" data-download href="https://github.com/xmllein/MacBreeze/releases/latest" data-i18n="download.button">下载最新版本</a>
-          <a class="btn btn-ghost" href="https://github.com/xmllein/MacBreeze/blob/main/CHANGELOG.md" data-i18n="download.changelog">更新记录</a>
+          <a class="btn btn-primary btn-lg" data-download href="https://github.com/xmllein/MacBreeze/releases/latest"><svg class="ic"><use href="#i-down"/></svg><span data-i18n="download.button">下载最新版本</span></a>
+          <a class="btn btn-glass btn-lg" href="https://github.com/xmllein/MacBreeze/blob/main/CHANGELOG.md" data-i18n="download.changelog">更新记录</a>
         </div>
         <p class="req" data-i18n="download.req">需要 macOS 13 Ventura 或更高版本</p>
       </div>
