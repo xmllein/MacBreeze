@@ -88,4 +88,16 @@ final class CoreKitTests: XCTestCase {
         XCTAssertEqual(ByteFormatter.formatMemoryBytes(1024 * 1024 * 1024), "1.00 GB")
         XCTAssertEqual(ByteFormatter.formatSpeed(2_000), "2.0 K/s")
     }
+
+    func testMenuBarSettingsKeepStoredChoicesWhenAKeyIsMissing() throws {
+        // Saved by a version that had no compact mode yet: the stored choices survive and the
+        // missing key takes its default, instead of everything resetting.
+        let old = Data(#"{"showCPU":false,"showMemory":true,"showNetworkSpeed":false,"showPrivacyIndicator":false}"#.utf8)
+        let decoded = try JSONDecoder().decode(MenuBarDisplaySettings.self, from: old)
+        XCTAssertEqual(decoded, MenuBarDisplaySettings(showCPU: false, showMemory: true, showNetworkSpeed: false, showPrivacyIndicator: false, compactMode: false))
+
+        let custom = MenuBarDisplaySettings(showCPU: false, showMemory: false, showNetworkSpeed: true, showPrivacyIndicator: true, compactMode: true)
+        let roundTrip = try JSONDecoder().decode(MenuBarDisplaySettings.self, from: JSONEncoder().encode(custom))
+        XCTAssertEqual(roundTrip, custom)
+    }
 }

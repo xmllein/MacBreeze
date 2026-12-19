@@ -22,6 +22,22 @@ public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
         self.compactMode = compactMode
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case showCPU, showMemory, showNetworkSpeed, showPrivacyIndicator, compactMode
+    }
+
+    /// A key missing from the stored JSON (saved by a version that did not have that setting
+    /// yet) takes its default, so adding a setting never resets the ones the user already chose.
+    public init(from decoder: Decoder) throws {
+        let defaults = MenuBarDisplaySettings()
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        showCPU = try container.decodeIfPresent(Bool.self, forKey: .showCPU) ?? defaults.showCPU
+        showMemory = try container.decodeIfPresent(Bool.self, forKey: .showMemory) ?? defaults.showMemory
+        showNetworkSpeed = try container.decodeIfPresent(Bool.self, forKey: .showNetworkSpeed) ?? defaults.showNetworkSpeed
+        showPrivacyIndicator = try container.decodeIfPresent(Bool.self, forKey: .showPrivacyIndicator) ?? defaults.showPrivacyIndicator
+        compactMode = try container.decodeIfPresent(Bool.self, forKey: .compactMode) ?? defaults.compactMode
+    }
+
     /// Computes the exact fixed width required in the macOS menu bar (prevents horizontal jitter
     /// and lets notch MacBook users reclaim space by hiding unused columns or enabling compact mode).
     public var estimatedStatusItemWidth: CGFloat {

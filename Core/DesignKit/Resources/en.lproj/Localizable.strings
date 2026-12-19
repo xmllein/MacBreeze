@@ -82,6 +82,8 @@
 "打开登录项" = "Open Login Items";
 "取消安装" = "Cancel Installation";
 "卸载助手" = "Uninstall Helper";
+"卸载特权助手？" = "Uninstall the privileged helper?";
+"卸载后，系统缓存、诊断日志和 /Library 下的应用残留将不能清理，也不能深度释放内存。之后可以随时在这里重新安装。" = "System caches, diagnostic logs and app leftovers under /Library can no longer be cleaned, and memory can no longer be released deeply. You can install it again here at any time.";
 "摄像头" = "Camera";
 "麦克风" = "Microphone";
 "屏幕录制" = "Screen Recording";

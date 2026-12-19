@@ -86,4 +86,23 @@ final class PrivacyGuardKitTests: XCTestCase {
         XCTAssertEqual(loaded.first?.deviceName, "Studio Display Camera")
         XCTAssertEqual(loaded.first?.suspectedApps, ["FaceTime"])
     }
+
+    func testGuardSettingsKeepStoredChoicesWhenAKeyIsMissing() throws {
+        let old = Data(#"{"cameraGuardEnabled":false,"microphoneGuardEnabled":true,"screenGuardEnabled":false}"#.utf8)
+        let decoded = try JSONDecoder().decode(PrivacyGuardSettings.self, from: old)
+        XCTAssertFalse(decoded.cameraGuardEnabled)
+        XCTAssertTrue(decoded.microphoneGuardEnabled)
+        XCTAssertFalse(decoded.screenGuardEnabled)
+        XCTAssertEqual(decoded.highLoadAlertEnabled, PrivacyGuardSettings().highLoadAlertEnabled)
+    }
+
+    func testGuardSettingsSaveAndLoadFromSuite() {
+        let suite = "com.macbreeze.tests.privacySettings.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+
+        XCTAssertEqual(PrivacyGuardSettings.load(suiteName: suite), PrivacyGuardSettings())
+        let custom = PrivacyGuardSettings(cameraGuardEnabled: false, microphoneGuardEnabled: true, screenGuardEnabled: false, highLoadAlertEnabled: true)
+        custom.save(suiteName: suite, broadcast: false)
+        XCTAssertEqual(PrivacyGuardSettings.load(suiteName: suite), custom)
+    }
 }

@@ -157,6 +157,21 @@ public struct PrivacyGuardSettings: Sendable, Equatable, Codable {
         self.highLoadAlertEnabled = highLoadAlertEnabled
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case cameraGuardEnabled, microphoneGuardEnabled, screenGuardEnabled, highLoadAlertEnabled
+    }
+
+    /// A key missing from the stored JSON (saved by a version that did not have that switch
+    /// yet) takes its default, so adding a switch never resets the ones the user already set.
+    public init(from decoder: Decoder) throws {
+        let defaults = PrivacyGuardSettings()
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cameraGuardEnabled = try container.decodeIfPresent(Bool.self, forKey: .cameraGuardEnabled) ?? defaults.cameraGuardEnabled
+        microphoneGuardEnabled = try container.decodeIfPresent(Bool.self, forKey: .microphoneGuardEnabled) ?? defaults.microphoneGuardEnabled
+        screenGuardEnabled = try container.decodeIfPresent(Bool.self, forKey: .screenGuardEnabled) ?? defaults.screenGuardEnabled
+        highLoadAlertEnabled = try container.decodeIfPresent(Bool.self, forKey: .highLoadAlertEnabled) ?? defaults.highLoadAlertEnabled
+    }
+
     public func isEnabled(for kind: PrivacyDeviceKind) -> Bool {
         switch kind {
         case .camera: return cameraGuardEnabled
@@ -165,11 +180,15 @@ public struct PrivacyGuardSettings: Sendable, Equatable, Codable {
         }
     }
 
-    private static let suiteName = "com.macbreeze.privacy"
+    /// Posted (distributed, across MainApp and MenuBarAgent) after the switches are saved, so a
+    /// page that is open in the other process reloads them instead of saving its stale copy
+    /// over the change.
+    public static let changedNotification = Notification.Name("com.macbreeze.privacySettingsChanged")
+    private static let defaultSuiteName = "com.macbreeze.privacy"
     private static let storageKey = "privacy_guard_settings_v1"
 
-    public static func load() -> PrivacyGuardSettings {
-        let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+    public static func load(suiteName: String? = nil) -> PrivacyGuardSettings {
+        let defaults = UserDefaults(suiteName: suiteName ?? defaultSuiteName) ?? .standard
         guard let data = defaults.data(forKey: storageKey),
               let decoded = try? JSONDecoder().decode(PrivacyGuardSettings.self, from: data)
         else {
@@ -178,10 +197,18 @@ public struct PrivacyGuardSettings: Sendable, Equatable, Codable {
         return decoded
     }
 
-    public func save() {
-        let defaults = UserDefaults(suiteName: Self.suiteName) ?? .standard
+    public func save(suiteName: String? = nil, broadcast: Bool = true) {
+        let defaults = UserDefaults(suiteName: suiteName ?? Self.defaultSuiteName) ?? .standard
         if let data = try? JSONEncoder().encode(self) {
             defaults.set(data, forKey: Self.storageKey)
+        }
+        if broadcast {
+            DistributedNotificationCenter.default().postNotificationName(
+                Self.changedNotification,
+                object: nil,
+                userInfo: nil,
+                deliverImmediately: true
+            )
         }
     }
 }

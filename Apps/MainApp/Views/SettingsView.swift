@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var privacySettings: PrivacyGuardSettings = PrivacyGuardSettings.load()
     @State private var hasFullDiskAccess: Bool = SystemPermissionChecker.hasFullDiskAccess()
     @State private var statusBanner: String?
+    @State private var isConfirmingHelperRemoval = false
     @StateObject private var helperManager = PrivilegedHelperManager()
     @StateObject private var previewSampler = MenuBarPreviewSampler()
 
@@ -66,8 +67,23 @@ struct SettingsView: View {
             previewSampler.stop()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            // The user may come back from System Settings → Login Items after approving the helper.
-            helperManager.refresh()
+            // The user comes back from System Settings after granting Full Disk Access or
+            // approving the helper under Login Items, or after starting the menu bar monitor.
+            refreshSystemStates()
+        }
+        .onReceive(DistributedNotificationCenter.default().publisher(for: PrivacyGuardSettings.changedNotification)) { _ in
+            // The reminder switches can be flipped in the menu bar while this page is open.
+            privacySettings = PrivacyGuardSettings.load()
+        }
+        .confirmationDialog(
+            "卸载特权助手？",
+            isPresented: $isConfirmingHelperRemoval,
+            titleVisibility: .visible
+        ) {
+            Button("卸载助手", role: .destructive) { helperManager.unregister() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("卸载后，系统缓存、诊断日志和 /Library 下的应用残留将不能清理，也不能深度释放内存。之后可以随时在这里重新安装。")
         }
     }
 
@@ -418,7 +434,7 @@ struct SettingsView: View {
                         .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
                 }
             case .enabled:
-                Button("卸载助手") { helperManager.unregister() }
+                Button("卸载助手") { isConfirmingHelperRemoval = true }
                     .font(.app(.caption, weight: .medium))
                     .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
             case .notBundled:
@@ -525,8 +541,10 @@ struct SettingsView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
-            Toggle("", isOn: isOn)
+            // The title is the switch's name for VoiceOver; it is drawn by the text on the left.
+            Toggle(title, isOn: isOn)
                 .labelsHidden()
+                .accessibilityHint(Text(subtitle))
                 .toggleStyle(.switch)
                 .controlSize(.small)
         }
@@ -536,6 +554,8 @@ struct SettingsView: View {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(Color.primary.opacity(0.03))
         )
+        // The subtitle is cut to one line in a narrow window; the pointer shows all of it.
+        .help(subtitle)
     }
 
     private var cardSurface: some View {
