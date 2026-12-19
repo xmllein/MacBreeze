@@ -509,9 +509,11 @@ struct UninstallerView: View {
                                 HStack(spacing: 10) {
                                     // The app itself is always removed; shown checked and locked.
                                     RemovalCheckbox(isSelected: true, isDisabled: true) {}
-                                    Image(systemName: "app.badge.fill")
-                                        .foregroundColor(.blue)
-                                        .frame(width: 18)
+                                    Image(nsImage: DownsampledAppIconCache.shared.icon(forFile: app.bundlePath, pointSize: 18))
+                                        .resizable()
+                                        .interpolation(.high)
+                                        .aspectRatio(contentMode: .fit)
+                                        .frame(width: 18, height: 18)
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text("\(app.name).app（应用本体）")
                                             .font(.app(.body, weight: .medium))
