@@ -1,5 +1,6 @@
 import AppKit
 import CoreKit
+import CoreServices
 import Foundation
 
 public struct InstalledAppScanner: Sendable {
@@ -45,6 +46,17 @@ public struct InstalledAppScanner: Sendable {
         return (name, bundleID, version)
     }
 
+    /// When the app was last opened and when it was installed, from the Spotlight metadata
+    /// macOS keeps for every app (LaunchServices updates the last-used date on each launch).
+    public static func readUsageDates(at bundlePath: String) -> (lastUsed: Date?, dateAdded: Date?) {
+        guard let item = MDItemCreate(kCFAllocatorDefault, bundlePath as CFString) else {
+            return (nil, nil)
+        }
+        let lastUsed = MDItemCopyAttribute(item, kMDItemLastUsedDate) as? Date
+        let dateAdded = MDItemCopyAttribute(item, kMDItemDateAdded) as? Date
+        return (lastUsed, dateAdded)
+    }
+
     /// Every installed app with its metadata but without its size (`bundleSizeBytes` is 0),
     /// sorted by name. Fast enough to show the list at once; sizes come from `bundleSize(at:)`.
     public func listInstalledApps() async -> [InstalledApp] {
@@ -86,6 +98,7 @@ public struct InstalledAppScanner: Sendable {
             let modDate = attrs?[.modificationDate] as? Date
             let isRunning = runningBundlePaths.contains(bundlePath)
                 || (meta.bundleID.map { runningBundleIDs.contains($0) } ?? false)
+            let usage = Self.readUsageDates(at: bundlePath)
 
             apps.append(InstalledApp(
                 name: meta.name,
@@ -94,7 +107,9 @@ public struct InstalledAppScanner: Sendable {
                 bundlePath: bundlePath,
                 bundleSizeBytes: 0,
                 isRunning: isRunning,
-                lastModifiedDate: modDate
+                lastModifiedDate: modDate,
+                lastUsedDate: usage.lastUsed,
+                dateAdded: usage.dateAdded
             ))
         }
         return apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

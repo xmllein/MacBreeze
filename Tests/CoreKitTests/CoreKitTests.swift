@@ -30,6 +30,46 @@ final class CoreKitTests: XCTestCase {
         XCTAssertEqual(withoutNested.fileCount, 2)
     }
 
+    func testFastDirectoryWalkerSumsTopLevelChildrenAndSkipsExcludedOnes() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("macbreeze_walker_top_\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+
+        let deep = root.appendingPathComponent("Big/a/b/c")
+        let small = root.appendingPathComponent("Small")
+        let skipped = root.appendingPathComponent("Skipped")
+        let empty = root.appendingPathComponent("Empty")
+        for dir in [deep, small, skipped, empty] {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        try Data(repeating: 1, count: 40_000).write(to: deep.appendingPathComponent("one.bin"))
+        try Data(repeating: 2, count: 40_000).write(to: root.appendingPathComponent("Big/two.bin"))
+        try Data(repeating: 3, count: 8_000).write(to: small.appendingPathComponent("three.bin"))
+        try Data(repeating: 4, count: 90_000).write(to: skipped.appendingPathComponent("four.bin"))
+        try Data(repeating: 5, count: 12_000).write(to: root.appendingPathComponent("loose.bin"))
+
+        let summary = FastDirectoryWalker.scanDirectory(at: root.path, excludeSubpaths: ["Skipped"])
+        XCTAssertEqual(summary.fileCount, 4)
+        XCTAssertEqual(summary.topEntries.map { ($0.path as NSString).lastPathComponent }, ["Big", "loose.bin", "Small"])
+        XCTAssertEqual(summary.topEntries.first?.isDirectory, true)
+        let bigTotal = FastDirectoryWalker.scanDirectory(at: root.appendingPathComponent("Big").path).totalBytes
+        XCTAssertEqual(summary.topEntries.first?.sizeBytes, bigTotal)
+        XCTAssertEqual(summary.topEntries.reduce(0) { $0 + $1.sizeBytes }, summary.totalBytes)
+
+        let totalOnly = FastDirectoryWalker.scanDirectory(at: root.path, excludeSubpaths: ["Skipped"], maxTopEntries: 0)
+        XCTAssertEqual(totalOnly.totalBytes, summary.totalBytes)
+        XCTAssertTrue(totalOnly.topEntries.isEmpty)
+    }
+
+    func testOrderedMapKeepsInputOrder() async {
+        let input = Array(0..<50)
+        let output = await ScanConcurrency.orderedMap(input, width: 4) { value -> Int in
+            usleep(UInt32((50 - value) * 100))
+            return value * 2
+        }
+        XCTAssertEqual(output.compactMap { $0 }, input.map { $0 * 2 })
+    }
+
     func testPathSafetyGuardRejectsCriticalPaths() {
         XCTAssertFalse(PathSafetyGuard.isSafeUserPath("/"))
         XCTAssertFalse(PathSafetyGuard.isSafeUserPath("/System/Library"))

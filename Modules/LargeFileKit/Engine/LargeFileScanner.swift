@@ -47,76 +47,38 @@ public struct LargeFileScanner: Sendable {
 
         return AsyncStream { continuation in
             let task = Task.detached(priority: .userInitiated) {
-                var matched: [LargeFileItem] = []
-                var scannedFiles = 0
-                var tick = 0
+                let roots = targets
+                    .map { ($0 as NSString).standardizingPath }
+                    .filter { FileManager.default.fileExists(atPath: $0) }
+                let counters = LockedValue((scanned: 0, matched: 0))
+                let throttle = ProgressThrottle(interval: 0.05)
 
-                for dir in targets {
-                    if Task.isCancelled { break }
-                    let normalized = (dir as NSString).standardizingPath
-                    guard FileManager.default.fileExists(atPath: normalized) else { continue }
-
-                    let cPath = strdup(normalized)
-                    defer { free(cPath) }
-                    var paths: [UnsafeMutablePointer<CChar>?] = [cPath, nil]
-                    guard let fts = fts_open(&paths, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else {
-                        continue
-                    }
-                    defer { fts_close(fts) }
-
-                    while let entryPtr = fts_read(fts) {
-                        if Task.isCancelled { break }
-                        let entry = entryPtr.pointee
-                        let info = Int32(entry.fts_info)
-
-                        if info == FTS_D {
-                            if entry.fts_level >= 1, let pathPtr = entry.fts_path {
-                                let fullPath = String(cString: pathPtr)
-                                let name = (fullPath as NSString).lastPathComponent
-                                let ext = (name as NSString).pathExtension.lowercased()
-                                if excludeNames.contains(name) || (!ext.isEmpty && skipPkgExts.contains(ext)) {
-                                    fts_set(fts, entryPtr, FTS_SKIP)
-                                    continue
-                                }
-                            }
-                            continue
-                        }
-
-                        guard info == FTS_F else { continue }
-                        guard let pathPtr = entry.fts_path, let statPtr = entry.fts_statp else { continue }
-
-                        scannedFiles += 1
-                        let st = statPtr.pointee
-                        let size = Self.diskSize(from: st)
-                        let fullPath = String(cString: pathPtr)
-
-                        if size >= minSize {
-                            let modDate = Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))
-                            matched.append(
-                                LargeFileItem(
-                                    path: fullPath,
-                                    sizeBytes: size,
-                                    modifiedDate: modDate
-                                )
-                            )
-                        }
-
-                        tick += 1
-                        if tick % 256 == 0 {
+                // The search folders are independent, so they are walked at the same time.
+                let perRoot = await ScanConcurrency.orderedMap(roots) { root in
+                    Self.walk(
+                        root: root,
+                        minSize: minSize,
+                        excludeNames: excludeNames,
+                        skipPackageExtensions: skipPkgExts,
+                        counters: counters,
+                        onSample: { path in
+                            guard throttle.shouldEmit() else { return }
+                            let snapshot = counters.withLock { $0 }
                             continuation.yield(
                                 LargeFileScanProgress(
-                                    currentPath: fullPath,
-                                    scannedFiles: scannedFiles,
+                                    currentPath: path,
+                                    scannedFiles: snapshot.scanned,
                                     items: [],
                                     isFinished: false,
-                                    matchedCount: matched.count
+                                    matchedCount: snapshot.matched
                                 )
                             )
                         }
-                    }
+                    )
                 }
 
                 if !Task.isCancelled {
+                    var matched = perRoot.flatMap { $0 ?? [] }
                     matched.sort { $0.sizeBytes > $1.sizeBytes }
                     if matched.count > maxResults {
                         matched = Array(matched.prefix(maxResults))
@@ -124,7 +86,7 @@ public struct LargeFileScanner: Sendable {
                     continuation.yield(
                         LargeFileScanProgress(
                             currentPath: "",
-                            scannedFiles: scannedFiles,
+                            scannedFiles: counters.withLock { $0.scanned },
                             items: matched,
                             isFinished: true,
                             matchedCount: matched.count
@@ -138,6 +100,78 @@ public struct LargeFileScanner: Sendable {
                 task.cancel()
             }
         }
+    }
+
+    /// Walks one search folder and returns its files of at least `minSize`. Only those files,
+    /// and the occasional sampled path, are turned into strings.
+    private static func walk(
+        root: String,
+        minSize: UInt64,
+        excludeNames: Set<String>,
+        skipPackageExtensions: Set<String>,
+        counters: LockedValue<(scanned: Int, matched: Int)>,
+        onSample: (String) -> Void
+    ) -> [LargeFileItem] {
+        let cPath = strdup(root)
+        defer { free(cPath) }
+        var paths: [UnsafeMutablePointer<CChar>?] = [cPath, nil]
+        guard let fts = fts_open(&paths, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else {
+            return []
+        }
+        defer { fts_close(fts) }
+
+        var matched: [LargeFileItem] = []
+        var pendingScanned = 0
+        var pendingMatched = 0
+
+        while let entryPtr = fts_read(fts) {
+            let info = Int32(entryPtr.pointee.fts_info)
+
+            if info == FTS_D {
+                if entryPtr.pointee.fts_level >= 1 {
+                    let name = FastDirectoryWalker.entryName(entryPtr)
+                    let ext = (name as NSString).pathExtension.lowercased()
+                    if excludeNames.contains(name) || (!ext.isEmpty && skipPackageExtensions.contains(ext)) {
+                        fts_set(fts, entryPtr, FTS_SKIP)
+                    }
+                }
+                continue
+            }
+
+            guard info == FTS_F, let statPtr = entryPtr.pointee.fts_statp else { continue }
+
+            pendingScanned += 1
+            let st = statPtr.pointee
+            let size = Self.diskSize(from: st)
+
+            if size >= minSize, let pathPtr = entryPtr.pointee.fts_path {
+                matched.append(
+                    LargeFileItem(
+                        path: String(cString: pathPtr),
+                        sizeBytes: size,
+                        modifiedDate: Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))
+                    )
+                )
+                pendingMatched += 1
+            }
+
+            if pendingScanned & 0xFF == 0 {
+                if Task.isCancelled { break }
+                let scanned = pendingScanned
+                let found = pendingMatched
+                counters.withLock { $0.scanned += scanned; $0.matched += found }
+                pendingScanned = 0
+                pendingMatched = 0
+                if let pathPtr = entryPtr.pointee.fts_path {
+                    onSample(String(cString: pathPtr))
+                }
+            }
+        }
+
+        let scanned = pendingScanned
+        let found = pendingMatched
+        counters.withLock { $0.scanned += scanned; $0.matched += found }
+        return matched
     }
 
     public static func trashFiles(_ items: [LargeFileItem], dryRun: Bool = false) -> LargeFileCleanSummary {

@@ -23,12 +23,22 @@ public struct WalkSummary: Sendable {
 
 /// Low-memory, high-speed directory walker built directly on POSIX fts_open().
 /// Shared across JunkCleanKit, UninstallerKit, LargeFileKit, and SpaceAnalyzerKit.
+///
+/// The hot loop does no per-file string work: a file's path is only turned into a `String`
+/// when it is sampled for progress, its top-level child is tracked from `fts_level` instead of
+/// being cut out of its path, and its name is read in place from the fts path buffer.
 public enum FastDirectoryWalker {
+    /// - Parameters:
+    ///   - maxTopEntries: How many of the root's largest children to return. 0 skips the
+    ///     per-child bookkeeping entirely when only the total is needed.
+    ///   - cancellable: Stop early, with a partial result, once the current task is cancelled.
+    ///     Leave it off where a partial result would be acted on.
     public static func scanDirectory(
         at rootPath: String,
         excludeSubpaths: Set<String> = [],
         onlyExtensions: Set<String>? = nil,
         maxTopEntries: Int = 50,
+        cancellable: Bool = false,
         onSamplePath: (@Sendable (String) -> Void)? = nil
     ) -> WalkSummary {
         var st = stat()
@@ -45,13 +55,18 @@ public enum FastDirectoryWalker {
             )
         }
 
-        var childSizes: [String: (size: UInt64, isDir: Bool)] = [:]
+        let rootNormalized = rootPath.hasSuffix("/") ? String(rootPath.dropLast()) : rootPath
+        let rootPrefixLen = rootNormalized.utf8.count
+        let extFilter = onlyExtensions.flatMap { $0.isEmpty ? nil : $0 }
+        let trackTop = maxTopEntries > 0
+        // The deepest level an exclusion can match; directories below it are never looked up.
+        let excludeDepth = excludeSubpaths.reduce(0) { max($0, $1.split(separator: "/").count) }
+
+        var tops: [TopChild] = []
+        var currentTopDirectory = -1
         var totalBytes: UInt64 = 0
         var fileCount = 0
         var tick = 0
-
-        let rootNormalized = rootPath.hasSuffix("/") ? String(rootPath.dropLast()) : rootPath
-        let rootPrefixLen = rootNormalized.utf8.count
 
         let cPath = strdup(rootNormalized)
         defer { free(cPath) }
@@ -63,88 +78,65 @@ public enum FastDirectoryWalker {
         defer { fts_close(fts) }
 
         while let entryPtr = fts_read(fts) {
-            let entry = entryPtr.pointee
-            let info = Int32(entry.fts_info)
+            let info = Int32(entryPtr.pointee.fts_info)
+            let level = Int(entryPtr.pointee.fts_level)
 
             if info == FTS_D {
-                if entry.fts_level >= 1, !excludeSubpaths.isEmpty {
-                    if entry.fts_level == 1, let namePtr = entry.fts_name_ptr {
-                        let name = String(cString: namePtr)
-                        if excludeSubpaths.contains(name) {
-                            fts_set(fts, entryPtr, FTS_SKIP)
-                            continue
-                        }
-                    }
-                    if let pathPtr = entry.fts_path {
-                        let fullPath = String(cString: pathPtr)
-                        if fullPath.utf8.count > rootPrefixLen + 1 {
-                            let relStart = fullPath.utf8.index(fullPath.utf8.startIndex, offsetBy: rootPrefixLen + 1)
-                            let relPath = String(fullPath[relStart...])
-                            if excludeSubpaths.contains(relPath) {
-                                fts_set(fts, entryPtr, FTS_SKIP)
-                                continue
-                            }
-                        }
-                    }
-                }
-                continue
-            }
-
-            guard info == FTS_F || info == FTS_SL || info == FTS_SLNONE else {
-                continue
-            }
-
-            guard let pathPtr = entry.fts_path, let statPtr = entry.fts_statp else {
-                continue
-            }
-
-            let fullPath = String(cString: pathPtr)
-
-            if let onlyExts = onlyExtensions, !onlyExts.isEmpty {
-                let ext = (fullPath as NSString).pathExtension.lowercased()
-                if !onlyExts.contains(ext) {
+                guard level >= 1 else { continue }
+                if level <= excludeDepth,
+                   isExcluded(entryPtr, level: level, rootPrefixLen: rootPrefixLen, excludeSubpaths: excludeSubpaths) {
+                    fts_set(fts, entryPtr, FTS_SKIP)
+                    if level == 1 { currentTopDirectory = -1 }
                     continue
                 }
+                if level == 1, trackTop {
+                    tops.append(TopChild(name: entryName(entryPtr), isDirectory: true))
+                    currentTopDirectory = tops.count - 1
+                }
+                continue
+            }
+
+            guard info == FTS_F || info == FTS_SL || info == FTS_SLNONE,
+                  let statPtr = entryPtr.pointee.fts_statp else {
+                continue
+            }
+
+            if let extFilter, !extFilter.contains(lowercasedExtension(entryPtr)) {
+                continue
             }
 
             let size = diskSize(from: statPtr.pointee)
             totalBytes &+= size
             fileCount += 1
 
-            if fullPath.utf8.count > rootPrefixLen + 1 {
-                let relStart = fullPath.utf8.index(fullPath.utf8.startIndex, offsetBy: rootPrefixLen + 1)
-                let relSlice = fullPath[relStart...]
-                let topName: Substring
-                let isDir: Bool
-                if let slashIdx = relSlice.firstIndex(of: "/") {
-                    topName = relSlice[..<slashIdx]
-                    isDir = true
-                } else {
-                    topName = relSlice
-                    isDir = false
-                }
-                let childPath = rootNormalized + "/" + topName
-                if var existing = childSizes[childPath] {
-                    existing.size &+= size
-                    childSizes[childPath] = existing
-                } else {
-                    childSizes[childPath] = (size, isDir)
+            if trackTop {
+                if level == 1 {
+                    tops.append(TopChild(name: entryName(entryPtr), isDirectory: false, size: size, files: 1))
+                } else if currentTopDirectory >= 0 {
+                    tops[currentTopDirectory].size &+= size
+                    tops[currentTopDirectory].files += 1
                 }
             }
 
-            tick += 1
-            if tick % 128 == 0 {
-                onSamplePath?(fullPath)
+            tick &+= 1
+            if tick & 0xFF == 0 {
+                if let onSamplePath, let pathPtr = entryPtr.pointee.fts_path {
+                    onSamplePath(String(cString: pathPtr))
+                }
+                if cancellable, Task.isCancelled { break }
             }
         }
 
-        let topEntries = childSizes
-            .map { path, meta in
-                ScannedEntry(path: path, sizeBytes: meta.size, isDirectory: meta.isDir)
-            }
-            .sorted { $0.sizeBytes > $1.sizeBytes }
+        guard trackTop else {
+            return WalkSummary(totalBytes: totalBytes, fileCount: fileCount, topEntries: [])
+        }
+
+        // Folders without a counted file never show, as before.
+        let topEntries = tops
+            .filter { $0.files > 0 }
+            .sorted { $0.size > $1.size }
             .prefix(maxTopEntries)
-            .map { $0 }
+            .map { ScannedEntry(path: rootNormalized + "/" + $0.name, sizeBytes: $0.size, isDirectory: $0.isDirectory) }
 
         return WalkSummary(totalBytes: totalBytes, fileCount: fileCount, topEntries: topEntries)
     }
@@ -232,29 +224,31 @@ public enum FastDirectoryWalker {
         guard let fts = fts_open(&paths, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return [] }
         defer { fts_close(fts) }
 
+        let excludeDepth = excludeSubpaths.reduce(0) { max($0, $1.split(separator: "/").count) }
         var targets: [ScannedEntry] = []
         while let entryPtr = fts_read(fts) {
-            let entry = entryPtr.pointee
-            let info = Int32(entry.fts_info)
-            guard let pathPtr = entry.fts_path else { continue }
-            let fullPath = String(cString: pathPtr)
+            let info = Int32(entryPtr.pointee.fts_info)
+            let level = Int(entryPtr.pointee.fts_level)
 
             if info == FTS_D {
-                if entry.fts_level >= 1, !excludeSubpaths.isEmpty, fullPath.utf8.count > rootPrefixLen + 1 {
-                    let relStart = fullPath.utf8.index(fullPath.utf8.startIndex, offsetBy: rootPrefixLen + 1)
-                    if excludeSubpaths.contains(String(fullPath[relStart...])) {
-                        fts_set(fts, entryPtr, FTS_SKIP)
-                    }
+                if level >= 1, level <= excludeDepth,
+                   isExcluded(entryPtr, level: level, rootPrefixLen: rootPrefixLen, excludeSubpaths: excludeSubpaths) {
+                    fts_set(fts, entryPtr, FTS_SKIP)
                 }
                 continue
             }
 
             guard info == FTS_F || info == FTS_SL || info == FTS_SLNONE,
-                  let statPtr = entry.fts_statp,
-                  onlyExtensions.contains((fullPath as NSString).pathExtension.lowercased()) else {
+                  let statPtr = entryPtr.pointee.fts_statp,
+                  let pathPtr = entryPtr.pointee.fts_path,
+                  onlyExtensions.contains(lowercasedExtension(entryPtr)) else {
                 continue
             }
-            targets.append(ScannedEntry(path: fullPath, sizeBytes: diskSize(from: statPtr.pointee), isDirectory: false))
+            targets.append(ScannedEntry(
+                path: String(cString: pathPtr),
+                sizeBytes: diskSize(from: statPtr.pointee),
+                isDirectory: false
+            ))
         }
         return targets
     }
@@ -267,10 +261,45 @@ public enum FastDirectoryWalker {
     }
 }
 
-private extension FTSENT {
-    var fts_name_ptr: UnsafePointer<CChar>? {
-        withUnsafePointer(to: self.fts_name) { ptr in
-            ptr.withMemoryRebound(to: CChar.self, capacity: 1) { $0 }
+extension FastDirectoryWalker {
+    /// The name of the entry fts just returned, read from the end of its path. fts keeps the
+    /// whole path of the current entry in its buffer, so this needs no extra allocation beyond
+    /// the `String` itself. (`fts_name` cannot be used from Swift: copying `FTSENT` keeps only
+    /// the first byte of that flexible array.)
+    public static func entryName(_ entry: UnsafeMutablePointer<FTSENT>) -> String {
+        guard let pathPtr = entry.pointee.fts_path else { return "" }
+        let offset = Int(entry.pointee.fts_pathlen) - Int(entry.pointee.fts_namelen)
+        guard offset >= 0 else { return String(cString: pathPtr) }
+        return String(cString: pathPtr + offset)
+    }
+
+    /// The entry's file extension, lowercased, with the same rules as `NSString.pathExtension`.
+    static func lowercasedExtension(_ entry: UnsafeMutablePointer<FTSENT>) -> String {
+        (entryName(entry) as NSString).pathExtension.lowercased()
+    }
+
+    /// Whether the directory `entry` is one of `excludeSubpaths`, which are relative to the root.
+    static func isExcluded(
+        _ entry: UnsafeMutablePointer<FTSENT>,
+        level: Int,
+        rootPrefixLen: Int,
+        excludeSubpaths: Set<String>
+    ) -> Bool {
+        if level == 1 {
+            return excludeSubpaths.contains(entryName(entry))
         }
+        guard let pathPtr = entry.pointee.fts_path else { return false }
+        let fullPath = String(cString: pathPtr)
+        guard fullPath.utf8.count > rootPrefixLen + 1 else { return false }
+        let relStart = fullPath.utf8.index(fullPath.utf8.startIndex, offsetBy: rootPrefixLen + 1)
+        return excludeSubpaths.contains(String(fullPath[relStart...]))
+    }
+
+    /// One direct child of the scanned root and what was counted inside it.
+    struct TopChild {
+        let name: String
+        let isDirectory: Bool
+        var size: UInt64 = 0
+        var files: Int = 0
     }
 }

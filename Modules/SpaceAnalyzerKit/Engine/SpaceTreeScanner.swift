@@ -30,12 +30,14 @@ public struct SpaceTreeScanner: Sendable {
                     ? String(normalizedRoot.dropLast())
                     : normalizedRoot
 
+                let throttle = ProgressThrottle(interval: 0.05)
                 let result = Self.buildTree(
                     rootPath: rootClean,
                     maxDepth: maxDepth,
                     maxChildren: maxChildren,
                     excludeNames: excludeNames,
                     onProgress: { path, files, bytes in
+                        guard throttle.shouldEmit() else { return }
                         continuation.yield(
                             SpaceScanProgress(
                                 currentPath: path,
@@ -98,13 +100,45 @@ public struct SpaceTreeScanner: Sendable {
         return resultingURL?.path.map { TrashedItem(originalPath: path, trashedPath: $0) }
     }
 
-    private struct MutableStats {
+    /// A directory that fts is currently inside. Its children are kept only down to `maxDepth`,
+    /// and only the largest `maxChildren` of them survive, so memory stays bounded however
+    /// many files the tree holds.
+    private struct Frame {
+        let path: String?
+        let level: Int
         var size: UInt64 = 0
         var files: Int = 0
-        var isDir: Bool = true
-        var children: Set<String> = []
+        var children: [SpaceNode] = []
+        /// Once pruned, a child smaller than this can never make the final list.
+        var keepThreshold: UInt64 = 0
+
+        init(path: String?, level: Int) {
+            self.path = path
+            self.level = level
+        }
+
+        func wouldKeep(size: UInt64, limit: Int) -> Bool {
+            children.count < limit || size >= keepThreshold
+        }
+
+        mutating func add(_ node: SpaceNode, limit: Int) {
+            guard wouldKeep(size: node.sizeBytes, limit: limit) else { return }
+            children.append(node)
+            if children.count >= limit * 2 {
+                children.sort { $0.sizeBytes > $1.sizeBytes }
+                children.removeSubrange(limit...)
+                keepThreshold = children[limit - 1].sizeBytes
+            }
+        }
+
+        func finishedChildren(limit: Int) -> [SpaceNode] {
+            Array(children.sorted { $0.sizeBytes > $1.sizeBytes }.prefix(limit))
+        }
     }
 
+    /// Builds the tree in one fts pass. Sizes are added to the directory fts is in and rolled
+    /// up into its parent when fts leaves it (told apart by `fts_level`), so each file costs a
+    /// couple of additions instead of a string split and a dictionary update per level.
     private static func buildTree(
         rootPath: String,
         maxDepth: Int,
@@ -112,24 +146,17 @@ public struct SpaceTreeScanner: Sendable {
         excludeNames: Set<String>,
         onProgress: ((String, Int, UInt64) -> Void)?
     ) -> SpaceNode {
+        let rootName = rootPath == "/" ? "/" : (rootPath as NSString).lastPathComponent
         var st = stat()
         guard lstat(rootPath, &st) == 0 else {
-            return SpaceNode(
-                name: (rootPath as NSString).lastPathComponent,
-                path: rootPath,
-                sizeBytes: 0,
-                fileCount: 0,
-                isDirectory: true,
-                children: []
-            )
+            return SpaceNode(name: rootName, path: rootPath, sizeBytes: 0, fileCount: 0, isDirectory: true, children: [])
         }
 
         if (st.st_mode & S_IFMT) == S_IFREG {
-            let size = diskSize(from: st)
             return SpaceNode(
-                name: (rootPath as NSString).lastPathComponent,
+                name: rootName,
                 path: rootPath,
-                sizeBytes: size,
+                sizeBytes: diskSize(from: st),
                 fileCount: 1,
                 isDirectory: false,
                 children: []
@@ -141,111 +168,100 @@ public struct SpaceTreeScanner: Sendable {
         var paths: [UnsafeMutablePointer<CChar>?] = [cPath, nil]
 
         guard let fts = fts_open(&paths, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else {
-            return SpaceNode(
-                name: (rootPath as NSString).lastPathComponent,
-                path: rootPath,
-                sizeBytes: 0,
-                fileCount: 0,
-                isDirectory: true,
-                children: []
-            )
+            return SpaceNode(name: rootName, path: rootPath, sizeBytes: 0, fileCount: 0, isDirectory: true, children: [])
         }
         defer { fts_close(fts) }
 
-        var nodes: [String: MutableStats] = [rootPath: MutableStats(size: 0, files: 0, isDir: true, children: [])]
+        var stack: [Frame] = [Frame(path: rootPath, level: 0)]
         var totalFiles = 0
         var totalBytes: UInt64 = 0
-        var tick = 0
-        let rootPrefix = rootPath == "/" ? "/" : rootPath + "/"
+
+        /// Leaves every open directory at `level` or deeper, folding each into its parent.
+        func closeFrames(atOrBelow level: Int) {
+            while stack.count > 1, let last = stack.last, last.level >= level {
+                let frame = stack.removeLast()
+                // Folders without a file never show, as before.
+                guard frame.files > 0 else { continue }
+                let parentIndex = stack.count - 1
+                stack[parentIndex].size &+= frame.size
+                stack[parentIndex].files += frame.files
+                if frame.level <= maxDepth, let path = frame.path {
+                    let node = SpaceNode(
+                        name: (path as NSString).lastPathComponent,
+                        path: path,
+                        sizeBytes: frame.size,
+                        fileCount: frame.files,
+                        isDirectory: true,
+                        children: frame.finishedChildren(limit: maxChildren)
+                    )
+                    stack[parentIndex].add(node, limit: maxChildren)
+                }
+            }
+        }
 
         while let entryPtr = fts_read(fts) {
-            if Task.isCancelled { break }
-            let entry = entryPtr.pointee
-            let info = Int32(entry.fts_info)
+            let info = Int32(entryPtr.pointee.fts_info)
+            let level = Int(entryPtr.pointee.fts_level)
 
             if info == FTS_D {
-                if entry.fts_level >= 1, let pathPtr = entry.fts_path {
-                    let fullPath = String(cString: pathPtr)
-                    let name = (fullPath as NSString).lastPathComponent
-                    if excludeNames.contains(name) {
-                        fts_set(fts, entryPtr, FTS_SKIP)
-                        continue
-                    }
+                guard level >= 1 else { continue }
+                closeFrames(atOrBelow: level)
+                if excludeNames.contains(FastDirectoryWalker.entryName(entryPtr)) {
+                    fts_set(fts, entryPtr, FTS_SKIP)
+                    continue
                 }
+                // Only directories that become nodes need their path.
+                let path = level <= maxDepth ? entryPtr.pointee.fts_path.map { String(cString: $0) } : nil
+                stack.append(Frame(path: path, level: level))
                 continue
             }
 
-            guard info == FTS_F || info == FTS_SL || info == FTS_SLNONE else { continue }
-            guard let pathPtr = entry.fts_path, let statPtr = entry.fts_statp else { continue }
+            guard info == FTS_F || info == FTS_SL || info == FTS_SLNONE,
+                  let statPtr = entryPtr.pointee.fts_statp else { continue }
 
-            let fullPath = String(cString: pathPtr)
+            closeFrames(atOrBelow: level)
             let size = diskSize(from: statPtr.pointee)
             totalFiles += 1
             totalBytes &+= size
 
-            if fullPath.hasPrefix(rootPrefix) {
-                let rel = String(fullPath.dropFirst(rootPrefix.count))
-                let components = rel.split(separator: "/").map(String.init)
-                let limit = min(components.count, maxDepth)
+            let parentIndex = stack.count - 1
+            stack[parentIndex].size &+= size
+            stack[parentIndex].files += 1
 
-                var rootStat = nodes[rootPath] ?? MutableStats()
-                rootStat.size &+= size
-                rootStat.files += 1
-                nodes[rootPath] = rootStat
+            if level <= maxDepth,
+               stack[parentIndex].wouldKeep(size: size, limit: maxChildren),
+               let pathPtr = entryPtr.pointee.fts_path {
+                let path = String(cString: pathPtr)
+                stack[parentIndex].add(
+                    SpaceNode(
+                        name: FastDirectoryWalker.entryName(entryPtr),
+                        path: path,
+                        sizeBytes: size,
+                        fileCount: 1,
+                        isDirectory: false,
+                        children: []
+                    ),
+                    limit: maxChildren
+                )
+            }
 
-                var currentPath = rootPath
-                for idx in 0..<limit {
-                    let comp = components[idx]
-                    let childPath = currentPath == "/" ? "/" + comp : currentPath + "/" + comp
-                    let isDir = idx < components.count - 1
-
-                    var parentStat = nodes[currentPath] ?? MutableStats()
-                    parentStat.children.insert(childPath)
-                    nodes[currentPath] = parentStat
-
-                    var childStat = nodes[childPath] ?? MutableStats(size: 0, files: 0, isDir: isDir, children: [])
-                    childStat.size &+= size
-                    childStat.files += 1
-                    if isDir { childStat.isDir = true }
-                    nodes[childPath] = childStat
-
-                    currentPath = childPath
+            if totalFiles & 0xFF == 0 {
+                if Task.isCancelled { break }
+                if let onProgress, let pathPtr = entryPtr.pointee.fts_path {
+                    onProgress(String(cString: pathPtr), totalFiles, totalBytes)
                 }
             }
-
-            tick += 1
-            if tick % 256 == 0 {
-                onProgress?(fullPath, totalFiles, totalBytes)
-            }
         }
 
-        return materialize(path: rootPath, nodes: nodes, maxChildren: maxChildren)
-    }
-
-    private static func materialize(
-        path: String,
-        nodes: [String: MutableStats],
-        maxChildren: Int
-    ) -> SpaceNode {
-        let stat = nodes[path] ?? MutableStats()
-        let name = path == "/" ? "/" : (path as NSString).lastPathComponent
-
-        var childNodes = stat.children.map { childPath in
-            materialize(path: childPath, nodes: nodes, maxChildren: maxChildren)
-        }
-        childNodes.sort { $0.sizeBytes > $1.sizeBytes }
-
-        if childNodes.count > maxChildren {
-            childNodes = Array(childNodes.prefix(maxChildren))
-        }
-
+        closeFrames(atOrBelow: 1)
+        let root = stack[0]
         return SpaceNode(
-            name: name,
-            path: path,
-            sizeBytes: stat.size,
-            fileCount: stat.files,
-            isDirectory: stat.isDir,
-            children: childNodes
+            name: rootName,
+            path: rootPath,
+            sizeBytes: root.size,
+            fileCount: root.files,
+            isDirectory: true,
+            children: root.finishedChildren(limit: maxChildren)
         )
     }
 

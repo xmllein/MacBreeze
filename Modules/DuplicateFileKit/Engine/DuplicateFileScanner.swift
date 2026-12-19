@@ -50,7 +50,7 @@ public final class DuplicateFileScanner: Sendable {
         return AsyncStream { continuation in
             let task = Task.detached(priority: .utility) {
                 var sizeBuckets: [UInt64: [FileCandidate]] = [:]
-                var scannedCount = 0
+                var walkedCount = 0
 
                 // Stage 1: Fast POSIX fts_open walk & group by exact logical size
                 for root in roots {
@@ -59,7 +59,7 @@ public final class DuplicateFileScanner: Sendable {
                         rootPath: root,
                         minSizeBytes: minSize,
                         sizeBuckets: &sizeBuckets,
-                        scannedCount: &scannedCount
+                        scannedCount: &walkedCount
                     ) { samplePath, count in
                         continuation.yield(
                             DuplicateScanProgress(
@@ -81,72 +81,75 @@ public final class DuplicateFileScanner: Sendable {
 
                 let sizeCandidates = sizeBuckets.values.filter { $0.count > 1 }
                 sizeBuckets.removeAll(keepingCapacity: false)
+                let scannedCount = walkedCount
 
-                // Stage 2: Partial hash (first 4KB + last 4KB + file size)
-                var partialBuckets: [String: [FileCandidate]] = [:]
-                var checkedPartial = 0
-
-                for bucket in sizeCandidates {
-                    if Task.isCancelled { break }
-                    for candidate in bucket {
-                        if Task.isCancelled { break }
-                        if let pHash = Self.partialHash(path: candidate.path, size: candidate.sizeBytes) {
-                            partialBuckets[pHash, default: []].append(candidate)
-                        }
-                        checkedPartial += 1
-                        if checkedPartial % 32 == 0 {
-                            continuation.yield(
-                                DuplicateScanProgress(
-                                    stage: .partialHash,
-                                    currentPath: candidate.path,
-                                    scannedFiles: scannedCount,
-                                    candidateGroups: sizeCandidates.count,
-                                    groups: [],
-                                    isFinished: false
-                                )
+                // Stage 2: Partial hash (first 4KB + last 4KB + file size), several files at a time
+                let partialInputs = sizeCandidates.flatMap { $0 }
+                let partialThrottle = ProgressThrottle(interval: 0.05)
+                let partialHashes = await ScanConcurrency.orderedMap(
+                    partialInputs,
+                    transform: { candidate in Self.partialHash(path: candidate.path, size: candidate.sizeBytes) },
+                    onCompleted: { _, candidate in
+                        guard partialThrottle.shouldEmit() else { return }
+                        continuation.yield(
+                            DuplicateScanProgress(
+                                stage: .partialHash,
+                                currentPath: candidate.path,
+                                scannedFiles: scannedCount,
+                                candidateGroups: sizeCandidates.count,
+                                groups: [],
+                                isFinished: false
                             )
-                        }
+                        )
                     }
-                }
+                )
 
                 if Task.isCancelled {
                     continuation.finish()
                     return
                 }
 
+                var partialBuckets: [String: [FileCandidate]] = [:]
+                for (candidate, hash) in zip(partialInputs, partialHashes) {
+                    if let hash = hash ?? nil {
+                        partialBuckets[hash, default: []].append(candidate)
+                    }
+                }
                 let partialCandidates = partialBuckets.values.filter { $0.count > 1 }
                 partialBuckets.removeAll(keepingCapacity: false)
 
-                // Stage 3: Full streaming SHA256 verification
-                var fullBuckets: [String: [FileCandidate]] = [:]
-                var checkedFull = 0
-
-                for bucket in partialCandidates {
-                    if Task.isCancelled { break }
-                    for candidate in bucket {
-                        if Task.isCancelled { break }
-                        if let fHash = Self.fullSHA256(path: candidate.path) {
-                            fullBuckets[fHash, default: []].append(candidate)
-                        }
-                        checkedFull += 1
-                        if checkedFull % 8 == 0 {
-                            continuation.yield(
-                                DuplicateScanProgress(
-                                    stage: .fullHash,
-                                    currentPath: candidate.path,
-                                    scannedFiles: scannedCount,
-                                    candidateGroups: partialCandidates.count,
-                                    groups: [],
-                                    isFinished: false
-                                )
+                // Stage 3: Full streaming SHA256 verification, several files at a time
+                let fullInputs = partialCandidates.flatMap { $0 }
+                let fullThrottle = ProgressThrottle(interval: 0.05)
+                let fullHashes = await ScanConcurrency.orderedMap(
+                    fullInputs,
+                    width: ScanConcurrency.width(for: fullInputs.count, cap: 4),
+                    transform: { candidate in Self.fullSHA256(path: candidate.path) },
+                    onCompleted: { _, candidate in
+                        guard fullThrottle.shouldEmit() else { return }
+                        continuation.yield(
+                            DuplicateScanProgress(
+                                stage: .fullHash,
+                                currentPath: candidate.path,
+                                scannedFiles: scannedCount,
+                                candidateGroups: partialCandidates.count,
+                                groups: [],
+                                isFinished: false
                             )
-                        }
+                        )
                     }
-                }
+                )
 
                 if Task.isCancelled {
                     continuation.finish()
                     return
+                }
+
+                var fullBuckets: [String: [FileCandidate]] = [:]
+                for (candidate, hash) in zip(fullInputs, fullHashes) {
+                    if let hash = hash ?? nil {
+                        fullBuckets[hash, default: []].append(candidate)
+                    }
                 }
 
                 var groups: [DuplicateGroup] = []
@@ -227,7 +230,7 @@ public final class DuplicateFileScanner: Sendable {
 
     // MARK: - Internals
 
-    private struct FileCandidate {
+    private struct FileCandidate: Sendable {
         let path: String
         let sizeBytes: UInt64
         let modifiedDate: Date
@@ -251,26 +254,23 @@ public final class DuplicateFileScanner: Sendable {
         defer { fts_close(fts) }
 
         var seenInodes = Set<UInt64>()
+        let throttle = ProgressThrottle(interval: 0.05)
 
         while let entryPtr = fts_read(fts) {
-            if Task.isCancelled { break }
-            let entry = entryPtr.pointee
-            let info = Int32(entry.fts_info)
+            let info = Int32(entryPtr.pointee.fts_info)
 
             if info == FTS_D {
-                if entry.fts_level >= 1, let pathPtr = entry.fts_path {
-                    let fullPath = String(cString: pathPtr)
-                    let name = (fullPath as NSString).lastPathComponent
+                if entryPtr.pointee.fts_level >= 1 {
+                    let name = FastDirectoryWalker.entryName(entryPtr)
                     let ext = (name as NSString).pathExtension.lowercased()
                     if name.hasPrefix(".") || skippedDirectoryNames.contains(name) || skippedBundleExtensions.contains(ext) {
                         fts_set(fts, entryPtr, FTS_SKIP)
-                        continue
                     }
                 }
                 continue
             }
 
-            guard info == FTS_F, let pathPtr = entry.fts_path, let statPtr = entry.fts_statp else {
+            guard info == FTS_F, let pathPtr = entryPtr.pointee.fts_path, let statPtr = entryPtr.pointee.fts_statp else {
                 continue
             }
 
@@ -278,9 +278,11 @@ public final class DuplicateFileScanner: Sendable {
             let logicalSize = UInt64(max(0, st.st_size))
             scannedCount += 1
 
-            let fullPath = String(cString: pathPtr)
-            if scannedCount % 256 == 0 {
-                onProgress(fullPath, scannedCount)
+            if scannedCount & 0xFF == 0 {
+                if Task.isCancelled { break }
+                if throttle.shouldEmit() {
+                    onProgress(String(cString: pathPtr), scannedCount)
+                }
             }
 
             guard logicalSize >= minSizeBytes else { continue }
@@ -291,12 +293,13 @@ public final class DuplicateFileScanner: Sendable {
                 continue
             }
 
-            let name = (fullPath as NSString).lastPathComponent
-            if name.hasPrefix(".") { continue }
+            // Hidden files are skipped; the name is read in place before any path string is made.
+            let nameOffset = Int(entryPtr.pointee.fts_pathlen) - Int(entryPtr.pointee.fts_namelen)
+            if nameOffset >= 0, pathPtr[nameOffset] == CChar(UInt8(ascii: ".")) { continue }
 
             let mtime = Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))
             sizeBuckets[logicalSize, default: []].append(
-                FileCandidate(path: fullPath, sizeBytes: logicalSize, modifiedDate: mtime, inode: inodeKey)
+                FileCandidate(path: String(cString: pathPtr), sizeBytes: logicalSize, modifiedDate: mtime, inode: inodeKey)
             )
         }
     }
@@ -323,7 +326,7 @@ public final class DuplicateFileScanner: Sendable {
             }
         }
 
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return hexString(hasher.finalize())
     }
 
     static func fullSHA256(path: String) -> String? {
@@ -341,6 +344,17 @@ public final class DuplicateFileScanner: Sendable {
             hasher.update(data: data)
         }
 
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return hexString(hasher.finalize())
+    }
+
+    private static func hexString(_ digest: SHA256.Digest) -> String {
+        let digits = Array("0123456789abcdef".utf8)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(SHA256.Digest.byteCount * 2)
+        for byte in digest {
+            bytes.append(digits[Int(byte >> 4)])
+            bytes.append(digits[Int(byte & 0x0F)])
+        }
+        return String(decoding: bytes, as: UTF8.self)
     }
 }
