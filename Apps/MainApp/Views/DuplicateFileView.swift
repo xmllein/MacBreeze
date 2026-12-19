@@ -38,6 +38,12 @@ final class DuplicateFileViewModel: ObservableObject {
     @Published var isTrashing = false
     @Published var bannerMessage: String?
     @Published var bannerKind: StatusBannerKind = .success
+    /// The last batch moved to the Trash, offered back on the banner.
+    @Published var trashUndo: TrashUndoOffer?
+    @Published private(set) var isRestoring = false
+    /// The groups as they were before the last batch went to the Trash, to rebuild them when
+    /// the files are put back.
+    private var groupsBeforeTrash: [DuplicateGroup] = []
 
     private var scanTask: Task<Void, Never>?
     /// Minimum size the current `groups` were collected (or last narrowed) with.
@@ -90,6 +96,7 @@ final class DuplicateFileViewModel: ObservableObject {
         groups = []
         listedMinSize = nil
         bannerMessage = nil
+        trashUndo = nil
 
         let scanMinSize = minSize
         let roots = customRootPath.map { [$0] }
@@ -178,6 +185,7 @@ final class DuplicateFileViewModel: ObservableObject {
             .flatMap { $0.files.filter(\.isSelected) }
         guard !selected.isEmpty, !isTrashing else { return }
         isTrashing = true
+        groupsBeforeTrash = groups
         Task.detached(priority: .userInitiated) {
             let summary = DuplicateFileScanner.trashFiles(selected)
             await MainActor.run { [weak self] in
@@ -190,13 +198,60 @@ final class DuplicateFileViewModel: ObservableObject {
                 }
                 self.groups.removeAll { $0.files.count <= 1 }
                 self.isTrashing = false
+                let message: String
                 if summary.failedPaths.isEmpty {
                     self.bannerKind = .success
-                    self.bannerMessage = "已将 \(summary.removedCount) 个重复副本移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))"
+                    message = "已将 \(summary.removedCount) 个重复副本移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))"
                 } else {
                     self.bannerKind = .warning
-                    self.bannerMessage = "已移至废纸篓 \(summary.removedCount) 个副本，另有 \(summary.failedPaths.count) 个文件因权限受限未能移除"
+                    message = "已移至废纸篓 \(summary.removedCount) 个副本，另有 \(summary.failedPaths.count) 个文件因权限受限未能移除"
                 }
+                self.trashUndo = TrashUndoOffer.make(items: summary.trashedItems, message: message)
+                self.bannerMessage = message
+            }
+        }
+    }
+
+    /// Puts the last batch back where it was and shows those files in their groups again,
+    /// unselected. Selections made since then are kept.
+    func undoLastTrash() {
+        guard let offer = trashUndo, !isRestoring else { return }
+        isRestoring = true
+        let trashed = offer.items
+        Task.detached(priority: .userInitiated) {
+            let result = TrashRestorer.restore(trashed)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                let restored = Set(result.restoredPaths)
+                let trashedPaths = Set(trashed.map(\.originalPath))
+                var currentSelection: [String: Bool] = [:]
+                for group in self.groups {
+                    for item in group.files {
+                        currentSelection[item.path] = item.isSelected
+                    }
+                }
+                var rebuilt = self.groupsBeforeTrash
+                for idx in rebuilt.indices {
+                    rebuilt[idx].files = rebuilt[idx].files.compactMap { item -> DuplicateFileItem? in
+                        var copy = item
+                        if restored.contains(item.path) {
+                            copy.isSelected = false
+                            return copy
+                        }
+                        // Still in the Trash: leave it out.
+                        if trashedPaths.contains(item.path) { return nil }
+                        // A kept copy whose group left the list once it had no duplicates.
+                        copy.isSelected = currentSelection[item.path] ?? false
+                        return copy
+                    }
+                }
+                self.groups = rebuilt.filter { $0.files.count > 1 }
+                self.groupsBeforeTrash = []
+                self.trashUndo = nil
+                self.isRestoring = false
+                let banner = TrashUndoOffer.restoreBanner(result, note: "已重新列出")
+                self.bannerKind = banner.kind
+                self.bannerMessage = banner.message
             }
         }
     }
@@ -206,6 +261,7 @@ struct DuplicateFileView: View {
     @ObservedObject var viewModel: DuplicateFileViewModel
     @State private var showTrashConfirm = false
     @State private var hoveredFileID: String?
+    @ObservedObject private var keyboard = ListKeyboardNavigator.shared
 
     private static let dateFormatter: DateFormatter = {
         let df = DateFormatter()
@@ -225,6 +281,12 @@ struct DuplicateFileView: View {
                     message: msg,
                     kind: viewModel.bannerKind,
                     autoDismissSeconds: 8,
+                    actions: TrashUndoOffer.bannerActions(
+                        for: viewModel.trashUndo,
+                        message: msg,
+                        isRestoring: viewModel.isRestoring,
+                        onUndo: { viewModel.undoLastTrash() }
+                    ),
                     onDismiss: { viewModel.bannerMessage = nil }
                 )
             }
@@ -396,14 +458,25 @@ struct DuplicateFileView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(viewModel.groups) { group in
-                            duplicateGroupCard(group)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 10) {
+                            ForEach(viewModel.groups) { group in
+                                duplicateGroupCard(group)
+                            }
                         }
+                        .padding(16)
                     }
-                    .padding(16)
+                    .scrollsToKeyboardHighlight(proxy, highlightedPath: keyboard.highlightedPath)
                 }
+                .keyboardNavigableList(
+                    id: "duplicate_file",
+                    rowPaths: viewModel.groups.flatMap { $0.files.map(\.path) },
+                    onReturn: { path in
+                        guard let group = viewModel.groups.first(where: { $0.files.contains { $0.path == path } }) else { return }
+                        viewModel.toggleFileSelection(groupID: group.id, fileID: path)
+                    }
+                )
             }
         }
     }
@@ -496,6 +569,8 @@ struct DuplicateFileView: View {
                             ? Color.accentColor.opacity(isHovered ? 0.12 : 0.08)
                             : (isHovered ? Color.primary.opacity(0.04) : Color.clear)
                     )
+                    .keyboardHighlight(keyboard.highlightedPath == file.path, cornerRadius: 6)
+                    .id(file.path)
                     .contentShape(Rectangle())
                     .onHover { hovering in
                         hoveredFileID = hovering ? file.id : (hoveredFileID == file.id ? nil : hoveredFileID)
@@ -506,6 +581,7 @@ struct DuplicateFileView: View {
                         }
                     }
                     .onTapGesture {
+                        keyboard.highlight(file.path)
                         viewModel.toggleFileSelection(groupID: group.id, fileID: file.id)
                     }
                     .fileContextMenu(path: file.path)

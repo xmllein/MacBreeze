@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 
 public enum SimilaritySensitivity: String, CaseIterable, Identifiable, Sendable {
@@ -152,10 +153,13 @@ public struct SimilarPhotoTrashSummary: Sendable {
     public let removedCount: Int
     public let freedBytes: UInt64
     public let failedPaths: [String]
+    /// Where each removed item now sits in the Trash, so it can be put back.
+    public let trashedItems: [TrashedItem]
 
-    public init(removedCount: Int, freedBytes: UInt64, failedPaths: [String]) {
+    public init(removedCount: Int, freedBytes: UInt64, failedPaths: [String], trashedItems: [TrashedItem] = []) {
         self.removedCount = removedCount
         self.freedBytes = freedBytes
         self.failedPaths = failedPaths
+        self.trashedItems = trashedItems
     }
 }

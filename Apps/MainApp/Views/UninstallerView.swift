@@ -33,6 +33,9 @@ final class UninstallerViewModel: ObservableObject {
     @Published var isUninstalling = false
     @Published var bannerMessage: String?
     @Published var bannerKind: StatusBannerKind = .success
+    /// The last uninstall moved to the Trash, offered back on the banner.
+    @Published var trashUndo: TrashUndoOffer?
+    @Published private(set) var isRestoring = false
 
     private let appScanner = InstalledAppScanner()
     private let leftoverScanner = AppLeftoverScanner()
@@ -235,16 +238,19 @@ final class UninstallerViewModel: ObservableObject {
             )
             self.isUninstalling = false
             let bundleFailed = summary.failedPaths.contains(app.bundlePath)
+            let message: String
             if summary.failedPaths.isEmpty {
                 self.bannerKind = .success
-                self.bannerMessage = "已将「\(summary.appName)」及 \(max(0, summary.removedCount - 1)) 项残留移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))"
+                message = "已将「\(summary.appName)」及 \(max(0, summary.removedCount - 1)) 项残留移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))"
             } else if bundleFailed {
                 self.bannerKind = .warning
-                self.bannerMessage = "「\(summary.appName)」卸载未完全成功（\(summary.failedPaths.count) 项需要管理员权限或被系统保护）"
+                message = "「\(summary.appName)」卸载未完全成功（\(summary.failedPaths.count) 项需要管理员权限或被系统保护）"
             } else {
                 self.bannerKind = .warning
-                self.bannerMessage = "已移除「\(summary.appName)」本体，另有 \(summary.failedPaths.count) 项受保护残留未能移至废纸篓"
+                message = "已移除「\(summary.appName)」本体，另有 \(summary.failedPaths.count) 项受保护残留未能移至废纸篓"
             }
+            self.trashUndo = TrashUndoOffer.make(items: summary.trashedItems, message: message)
+            self.bannerMessage = message
 
             if !bundleFailed {
                 self.apps.removeAll { $0.id == app.id }
@@ -283,9 +289,32 @@ final class UninstallerViewModel: ObservableObject {
             self.isUninstalling = false
             self.trashedAlerts.removeAll { $0.id == alert.id }
             self.bannerKind = summary.failedPaths.isEmpty ? .success : .warning
-            self.bannerMessage = summary.failedPaths.isEmpty
+            let message = summary.failedPaths.isEmpty
                 ? "已清理废纸篓应用「\(summary.appName)」的 \(summary.removedCount) 项残留（\(ByteFormatter.formatBytes(summary.freedBytes))）"
                 : "已清理 \(summary.removedCount) 项残留，另有 \(summary.failedPaths.count) 项受系统保护未能清理"
+            self.trashUndo = TrashUndoOffer.make(items: summary.trashedItems, message: message)
+            self.bannerMessage = message
+        }
+    }
+
+    /// Puts the last uninstalled app and its leftovers back, then lists the apps again. Items
+    /// the privileged helper removed were deleted outright and cannot come back.
+    func undoLastTrash() {
+        guard let offer = trashUndo, !isRestoring else { return }
+        isRestoring = true
+        let trashed = offer.items
+        Task.detached(priority: .userInitiated) {
+            let result = TrashRestorer.restore(trashed)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.trashUndo = nil
+                self.isRestoring = false
+                let banner = TrashUndoOffer.restoreBanner(result)
+                self.bannerKind = banner.kind
+                self.bannerMessage = banner.message
+                self.loadApps()
+                self.refreshTrashedAlerts()
+            }
         }
     }
 
@@ -313,6 +342,7 @@ struct UninstallerView: View {
     @State private var pendingTrashedAlert: TrashedAppAlert?
     @State private var hoveredAppID: String?
     @State private var hoveredLeftoverID: String?
+    @ObservedObject private var keyboard = ListKeyboardNavigator.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -324,6 +354,12 @@ struct UninstallerView: View {
                     message: msg,
                     kind: viewModel.bannerKind,
                     autoDismissSeconds: 8,
+                    actions: TrashUndoOffer.bannerActions(
+                        for: viewModel.trashUndo,
+                        message: msg,
+                        isRestoring: viewModel.isRestoring,
+                        onUndo: { viewModel.undoLastTrash() }
+                    ),
                     onDismiss: { viewModel.bannerMessage = nil }
                 )
             }
@@ -670,61 +706,70 @@ struct UninstallerView: View {
                             .font(.app(.body))
                         Spacer()
                     } else {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 8) {
-                                // App bundle row (always included)
-                                HStack(spacing: 10) {
-                                    // The app itself is always removed; shown checked and locked.
-                                    RemovalCheckbox(isSelected: true, isDisabled: true) {}
-                                    Image(nsImage: DownsampledAppIconCache.shared.icon(forFile: app.bundlePath, pointSize: 18))
-                                        .resizable()
-                                        .interpolation(.high)
-                                        .aspectRatio(contentMode: .fit)
-                                        .frame(width: 18, height: 18)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text("\(app.name).app（应用本体）")
-                                            .font(.app(.body, weight: .medium))
-                                        Text(app.bundlePath)
-                                            .font(.app(.caption2))
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    // App bundle row (always included)
+                                    HStack(spacing: 10) {
+                                        // The app itself is always removed; shown checked and locked.
+                                        RemovalCheckbox(isSelected: true, isDisabled: true) {}
+                                        Image(nsImage: DownsampledAppIconCache.shared.icon(forFile: app.bundlePath, pointSize: 18))
+                                            .resizable()
+                                            .interpolation(.high)
+                                            .aspectRatio(contentMode: .fit)
+                                            .frame(width: 18, height: 18)
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text("\(app.name).app（应用本体）")
+                                                .font(.app(.body, weight: .medium))
+                                            Text(app.bundlePath)
+                                                .font(.app(.caption2))
+                                                .foregroundColor(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer()
+                                        Text(viewModel.isSized(app) ? ByteFormatter.formatBytes(app.bundleSizeBytes) : "正在计算…")
+                                            .font(.app(.body, weight: .semibold, design: .rounded))
+                                            .monospacedDigit()
+                                    }
+                                    .padding(10)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .fill(Color.primary.opacity(0.035))
+                                    )
+
+                                    HStack {
+                                        Text("关联残留文件（\(viewModel.leftovers.count) 项）")
+                                            .font(.app(.body, weight: .semibold))
                                             .foregroundColor(.secondary)
-                                            .lineLimit(1)
+                                        Spacer()
+                                        Text("已选残留 \(ByteFormatter.formatBytes(viewModel.selectedLeftoverBytes))")
+                                            .font(.app(.caption, design: .rounded))
+                                            .monospacedDigit()
+                                            .foregroundColor(.secondary)
                                     }
-                                    Spacer()
-                                    Text(viewModel.isSized(app) ? ByteFormatter.formatBytes(app.bundleSizeBytes) : "正在计算…")
-                                        .font(.app(.body, weight: .semibold, design: .rounded))
-                                        .monospacedDigit()
-                                }
-                                .padding(10)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .fill(Color.primary.opacity(0.035))
-                                )
+                                    .padding(.top, 6)
 
-                                HStack {
-                                    Text("关联残留文件（\(viewModel.leftovers.count) 项）")
-                                        .font(.app(.body, weight: .semibold))
-                                        .foregroundColor(.secondary)
-                                    Spacer()
-                                    Text("已选残留 \(ByteFormatter.formatBytes(viewModel.selectedLeftoverBytes))")
-                                        .font(.app(.caption, design: .rounded))
-                                        .monospacedDigit()
-                                        .foregroundColor(.secondary)
-                                }
-                                .padding(.top, 6)
-
-                                if viewModel.leftovers.isEmpty {
-                                    Text("未检测到该应用的独立残留文件，可直接卸载本体。")
-                                        .font(.app(.body))
-                                        .foregroundColor(.secondary)
-                                        .padding(.vertical, 12)
-                                } else {
-                                    ForEach(viewModel.leftovers) { item in
-                                        leftoverRow(item)
+                                    if viewModel.leftovers.isEmpty {
+                                        Text("未检测到该应用的独立残留文件，可直接卸载本体。")
+                                            .font(.app(.body))
+                                            .foregroundColor(.secondary)
+                                            .padding(.vertical, 12)
+                                    } else {
+                                        ForEach(viewModel.leftovers) { item in
+                                            leftoverRow(item)
+                                                .id(item.path)
+                                        }
                                     }
                                 }
+                                .padding(16)
                             }
-                            .padding(16)
+                            .scrollsToKeyboardHighlight(proxy, highlightedPath: keyboard.highlightedPath)
                         }
+                        .keyboardNavigableList(
+                            id: "uninstaller_leftovers",
+                            rowPaths: viewModel.leftovers.map(\.path),
+                            onReturn: { path in viewModel.toggleLeftover(id: path) }
+                        )
                     }
 
                     Divider().opacity(0.5)
@@ -832,6 +877,7 @@ struct UninstallerView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(isHovered ? Color.primary.opacity(0.055) : Color.primary.opacity(0.025))
         )
+        .keyboardHighlight(keyboard.highlightedPath == item.path)
         .contentShape(Rectangle())
         .onHover { hovering in
             hoveredLeftoverID = hovering ? item.id : (hoveredLeftoverID == item.id ? nil : hoveredLeftoverID)
@@ -842,6 +888,7 @@ struct UninstallerView: View {
             }
         }
         .onTapGesture {
+            keyboard.highlight(item.path)
             viewModel.toggleLeftover(id: item.id)
         }
         .fileContextMenu(path: item.path)

@@ -8,7 +8,8 @@ import SwiftUI
 final class QuickLookCoordinator: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     static let shared = QuickLookCoordinator()
 
-    /// Tracks the currently hovered or focused file path for Spacebar quick preview.
+    /// Tracks the currently hovered file path for Spacebar quick preview. A row highlighted
+    /// with the arrow keys takes precedence (see `ListKeyboardNavigator`).
     var activePreviewPath: String?
 
     private var previewURLs: [URL] = []
@@ -53,11 +54,20 @@ final class QuickLookCoordinator: NSObject, QLPreviewPanelDataSource, QLPreviewP
             panel.orderOut(nil)
             return true
         }
-        guard let path = activePreviewPath, FileManager.default.fileExists(atPath: path) else {
+        let target = ListKeyboardNavigator.shared.highlightedPath ?? activePreviewPath
+        guard let path = target, FileManager.default.fileExists(atPath: path) else {
             return false
         }
         preview(path: path)
         return true
+    }
+
+    /// While the preview panel is open, shows `path` in it instead, as Finder does when the
+    /// selection moves.
+    func followIfVisible(path: String) {
+        guard let panel = QLPreviewPanel.shared(), panel.isVisible else { return }
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        preview(path: path)
     }
 
     func closeIfVisible() -> Bool {

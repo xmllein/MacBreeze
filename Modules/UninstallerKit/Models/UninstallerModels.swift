@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 
 public enum LeftoverKind: String, Sendable, CaseIterable, Hashable {
@@ -153,18 +154,23 @@ public struct UninstallSummary: Sendable, Equatable {
     public let freedBytes: UInt64
     public let failedPaths: [String]
     public let movedToTrash: Bool
+    /// Items moved to the Trash, so they can be put back. Items the privileged helper removed
+    /// are deleted outright and are not listed.
+    public let trashedItems: [TrashedItem]
 
     public init(
         appName: String,
         removedCount: Int,
         freedBytes: UInt64,
         failedPaths: [String],
-        movedToTrash: Bool
+        movedToTrash: Bool,
+        trashedItems: [TrashedItem] = []
     ) {
         self.appName = appName
         self.removedCount = removedCount
         self.freedBytes = freedBytes
         self.failedPaths = failedPaths
         self.movedToTrash = movedToTrash
+        self.trashedItems = trashedItems
     }
 }

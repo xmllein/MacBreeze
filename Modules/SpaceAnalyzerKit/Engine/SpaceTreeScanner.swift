@@ -83,7 +83,9 @@ public struct SpaceTreeScanner: Sendable {
         )
     }
 
-    public static func trashNode(at path: String) throws {
+    /// Moves the item at `path` to the Trash and returns where it went, if macOS says.
+    @discardableResult
+    public static func trashNode(at path: String) throws -> TrashedItem? {
         guard PathSafetyGuard.isSafeTrashTarget(path) else {
             throw NSError(
                 domain: "SpaceTreeScanner",
@@ -93,6 +95,7 @@ public struct SpaceTreeScanner: Sendable {
         }
         var resultingURL: NSURL?
         try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: &resultingURL)
+        return resultingURL?.path.map { TrashedItem(originalPath: path, trashedPath: $0) }
     }
 
     private struct MutableStats {
