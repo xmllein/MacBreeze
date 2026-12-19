@@ -103,6 +103,11 @@ public struct JunkCleaner: Sendable {
                 freedBytes &+= entry.sizeBytes
                 removedCount += 1
             } catch {
+                // A folder can fail part-way: what was removed before the error is gone, so count it.
+                let remaining = FastDirectoryWalker.scanDirectory(at: entry.path, maxTopEntries: 0).totalBytes
+                if entry.sizeBytes > remaining {
+                    freedBytes &+= entry.sizeBytes - remaining
+                }
                 skippedCount += 1
                 errors.append("\(entry.path): \(error.localizedDescription)")
                 failedPaths.append(entry.path)

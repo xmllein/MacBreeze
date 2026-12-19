@@ -51,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Smart Scan summary tells what happened.** It no longer says space was freed when nothing was deleted. System-level items skipped because the privileged helper is not ready point to *Settings & Permissions*, and files that could not be deleted are listed with a Finder link instead of being blamed on Full Disk Access.
 
 ### Fixed
+- **Counts in the Chinese interface are in Chinese again.** Text with a count, such as the Smart Scan summary's *1 项* and *1 个文件没能删除*, showed in English ("1 items", "1 files could not be deleted") on a Mac that lists English after Chinese, because macOS took the plural table from `en.lproj` when `zh-Hans.lproj` had none. `zh-Hans.lproj` now has its own, and `scripts/check-strings.sh` fails when one language is missing a table the others have.
+- **The freed space counts folders that could only be partly deleted.** When a cache folder failed part-way (a file in use, or without permission), the files already deleted from it were left out of *释放空间*. They are now counted.
 - **The Uninstaller shows each app's own icon.** The app list, the details header and the app's own row used to show the generic app icon; the icon is now read from the app's bundle, with the system icon as a fallback.
 - **Startup Items show the icon of the app each item belongs to.** MacBreeze finds the app from the item's program path, its `AssociatedBundleIdentifiers` or its label, and dims the icon when the item is disabled. Items that belong to no app keep the generic badge.
 
