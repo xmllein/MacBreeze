@@ -1,5 +1,6 @@
 import AppKit
 import CoreKit
+import DesignKit
 import DuplicateFileKit
 import SwiftUI
 
@@ -31,6 +32,8 @@ final class DuplicateFileViewModel: ObservableObject {
     @Published var currentScanPath = ""
     @Published var scannedFiles = 0
     @Published private(set) var wasCancelled = false
+    /// False until the user starts the first scan; the page waits for them instead of scanning on open.
+    @Published private(set) var hasStarted = false
     @Published var groups: [DuplicateGroup] = []
     @Published var isTrashing = false
     @Published var bannerMessage: String?
@@ -78,6 +81,7 @@ final class DuplicateFileViewModel: ObservableObject {
 
     func startScan() {
         scanTask?.cancel()
+        hasStarted = true
         isScanning = true
         scanStage = .walking
         currentScanPath = "正在扫描重复文件..."
@@ -120,6 +124,8 @@ final class DuplicateFileViewModel: ObservableObject {
     /// Raising the minimum size narrows the current groups and keeps the selection; lowering
     /// it needs files the last scan skipped, so it scans again.
     func minSizeChanged() {
+        // Before the first scan the picker only sets the size that scan will use.
+        guard hasStarted else { return }
         if !isScanning, let listed = listedMinSize, minSize.rawValue >= listed.rawValue {
             groups.removeAll { $0.fileSizeBytes < minSize.rawValue }
             listedMinSize = minSize
@@ -198,7 +204,6 @@ final class DuplicateFileViewModel: ObservableObject {
 
 struct DuplicateFileView: View {
     @ObservedObject var viewModel: DuplicateFileViewModel
-    let onBack: () -> Void
     @State private var showTrashConfirm = false
     @State private var hoveredFileID: String?
 
@@ -219,7 +224,7 @@ struct DuplicateFileView: View {
                 InlineStatusBanner(
                     message: msg,
                     kind: viewModel.bannerKind,
-                    autoDismissSeconds: viewModel.bannerKind == .warning ? 7.0 : 4.5,
+                    autoDismissSeconds: 8,
                     onDismiss: { viewModel.bannerMessage = nil }
                 )
             }
@@ -228,17 +233,21 @@ struct DuplicateFileView: View {
                 scanningView
             } else if viewModel.wasCancelled {
                 ScanCancelledView(onRescan: { viewModel.startScan() })
+            } else if !viewModel.hasStarted {
+                ScanStartView(
+                    icon: "square.on.square",
+                    title: "查找内容完全相同的文件",
+                    detail: "逐字节比对内容，只把完全相同的文件归为一组。每组至少保留一份，选中的副本会移到废纸篓，可以恢复。",
+                    folders: ["下载", "桌面", "文稿", "影片", "图片", "音乐"],
+                    onStart: { viewModel.startScan() },
+                    onChooseFolder: { viewModel.pickCustomFolder() }
+                )
             } else {
                 toolbarRow
                 Divider().opacity(0.45)
                 groupList
                 Divider().opacity(0.55)
                 bottomBar
-            }
-        }
-        .onAppear {
-            if viewModel.groups.isEmpty && !viewModel.isScanning && !viewModel.wasCancelled {
-                viewModel.startScan()
             }
         }
         .confirmationDialog(
@@ -258,15 +267,14 @@ struct DuplicateFileView: View {
     private var topHeader: some View {
         ModuleHeaderView(
             title: "重复文件清理",
-            subtitle: "体积筛选 → 首尾抽样 → SHA-256 全量校验，100% 精准去重",
-            onBack: onBack
+            subtitle: "找出内容完全相同的文件，每组至少保留一份"
         ) {
             Button {
                 viewModel.pickCustomFolder()
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "folder").font(.system(size: 11))
-                    Text(viewModel.scanScopeLabel).font(.system(size: 11.5, weight: .medium))
+                    Image(systemName: "folder").font(.app(.caption))
+                    Text(viewModel.scanScopeLabel).font(.app(.caption, weight: .medium))
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
@@ -278,7 +286,7 @@ struct DuplicateFileView: View {
                 Button("默认目录") {
                     viewModel.resetToDefaultFolders()
                 }
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.app(.caption, weight: .medium))
                 .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 10, verticalPadding: 5))
             }
 
@@ -286,7 +294,7 @@ struct DuplicateFileView: View {
                 viewModel.startScan()
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.app(.body, weight: .semibold))
                     .frame(width: 28, height: 26)
             }
             .buttonStyle(AppleSecondaryButtonStyle())
@@ -301,13 +309,13 @@ struct DuplicateFileView: View {
             Spacer()
             LivelyScanRadarOrb(isScanning: true, isClean: false)
             Text(viewModel.scanStage.rawValue)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.app(.headline, weight: .semibold))
             Text("已遍历 \(viewModel.scannedFiles) 个文件")
-                .font(.system(size: 12))
+                .font(.app(.body))
                 .monospacedDigit()
                 .foregroundColor(.secondary)
             Text(viewModel.currentScanPath)
-                .font(.system(size: 11))
+                .font(.app(.caption))
                 .foregroundColor(.secondary.opacity(0.8))
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -316,7 +324,7 @@ struct DuplicateFileView: View {
             Button("取消扫描") {
                 viewModel.cancelScan()
             }
-            .font(.system(size: 12.5, weight: .medium))
+            .font(.app(.body, weight: .medium))
             .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 16, verticalPadding: 7))
             .padding(.top, 6)
             Spacer()
@@ -328,7 +336,7 @@ struct DuplicateFileView: View {
         HStack(spacing: 12) {
             HStack(spacing: 6) {
                 Text("最小体积:")
-                    .font(.system(size: 11.5))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                 Picker("", selection: $viewModel.minSize) {
                     ForEach(DuplicateMinSize.allCases) { size in
@@ -346,7 +354,7 @@ struct DuplicateFileView: View {
 
             HStack(spacing: 6) {
                 Text("智能保留:")
-                    .font(.system(size: 11.5))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                 Picker("", selection: Binding(
                     get: { viewModel.keepStrategy },
@@ -363,7 +371,7 @@ struct DuplicateFileView: View {
             Spacer()
 
             Text("共 \(viewModel.groups.count) 组重复 · 可释放 \(ByteFormatter.formatBytes(viewModel.totalReclaimableBytes))")
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.app(.caption, weight: .medium))
                 .monospacedDigit()
                 .foregroundColor(.secondary)
         }
@@ -380,9 +388,9 @@ struct DuplicateFileView: View {
                         .font(.system(size: 36))
                         .foregroundStyle(ApplePalette.mintGradient)
                     Text("未发现重复文件")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.app(.headline, weight: .semibold))
                     Text("当前扫描范围内没有内容完全相同的文件副本")
-                        .font(.system(size: 12))
+                        .font(.app(.body))
                         .foregroundColor(.secondary)
                     Spacer()
                 }
@@ -404,15 +412,15 @@ struct DuplicateFileView: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "doc.on.doc.fill")
-                    .font(.system(size: 12))
+                    .font(.app(.body))
                     .foregroundColor(.cyan)
                 Text(group.displayName)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.app(.callout, weight: .semibold))
                     .lineLimit(1)
                 ApplePillBadge(text: "\(group.files.count) 份", tint: .cyan)
                 Spacer()
                 Text("单份 \(ByteFormatter.formatBytes(group.fileSizeBytes)) · 可省 \(ByteFormatter.formatBytes(group.reclaimableBytes))")
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .font(.app(.caption, weight: .medium, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(.secondary)
             }
@@ -433,7 +441,7 @@ struct DuplicateFileView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(file.fileName)
-                                    .font(.system(size: 12.5, weight: .medium))
+                                    .font(.app(.body, weight: .medium))
                                     .lineLimit(1)
                                 if !file.isSelected {
                                     ApplePillBadge(text: "保留", tint: .green)
@@ -442,7 +450,7 @@ struct DuplicateFileView: View {
                                 }
                             }
                             Text(file.directoryPath)
-                                .font(.system(size: 10.5))
+                                .font(.app(.caption2))
                                 .foregroundColor(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -451,7 +459,7 @@ struct DuplicateFileView: View {
                         Spacer(minLength: 8)
 
                         Text(Self.dateFormatter.string(from: file.modifiedDate))
-                            .font(.system(size: 10.5))
+                            .font(.app(.caption2))
                             .monospacedDigit()
                             .foregroundColor(.secondary)
 
@@ -459,7 +467,7 @@ struct DuplicateFileView: View {
                             QuickLookCoordinator.shared.preview(path: file.path)
                         } label: {
                             Image(systemName: "eye")
-                                .font(.system(size: 11))
+                                .font(.app(.caption))
                                 .foregroundColor(.secondary)
                                 .frame(width: 24, height: 24)
                                 .background(Circle().fill(Color.primary.opacity(0.05)))
@@ -472,7 +480,7 @@ struct DuplicateFileView: View {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path)])
                         } label: {
                             Image(systemName: "magnifyingglass")
-                                .font(.system(size: 11))
+                                .font(.app(.caption))
                                 .foregroundColor(.secondary)
                                 .frame(width: 24, height: 24)
                                 .background(Circle().fill(Color.primary.opacity(0.05)))
@@ -521,17 +529,17 @@ struct DuplicateFileView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 10) {
-            Button("取消全选") {
+            Button("取消选择") {
                 viewModel.deselectAll()
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.app(.body, weight: .medium))
             .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
             .disabled(viewModel.selectedCount == 0 || viewModel.isTrashing)
 
-            Button("恢复智能推荐") {
+            Button("智能推荐") {
                 viewModel.applyStrategy(viewModel.keepStrategy)
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.app(.body, weight: .medium))
             .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
             .disabled(viewModel.groups.isEmpty || viewModel.isTrashing)
 
@@ -539,10 +547,10 @@ struct DuplicateFileView: View {
 
             VStack(alignment: .trailing, spacing: 1) {
                 Text("已选 \(viewModel.selectedCount) 个副本")
-                    .font(.system(size: 11))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                 Text(ByteFormatter.formatBytes(viewModel.selectedBytes))
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(.app(.callout, weight: .bold, design: .rounded))
                     .monospacedDigit()
             }
 
@@ -550,7 +558,7 @@ struct DuplicateFileView: View {
                 showTrashConfirm = true
             } label: {
                 Text(viewModel.isTrashing ? "正在处理..." : "移至废纸篓")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.app(.callout, weight: .semibold))
                     .padding(.horizontal, 18)
                     .padding(.vertical, 8)
             }

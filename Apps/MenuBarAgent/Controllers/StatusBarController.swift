@@ -649,16 +649,16 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             popover.performClose(nil)
         }
         let menu = NSMenu()
-        menu.addItem(makeMenuItem(title: "打开主程序 · 深度体检", action: #selector(menuOpenHome)))
+        menu.addItem(makeMenuItem(title: "打开 MacBreeze", action: #selector(menuOpenHome)))
         menu.addItem(makeMenuItem(title: "开始智能扫描", action: #selector(menuOpenSmartScan)))
         menu.addItem(makeMenuItem(title: "释放缓存内存", action: #selector(menuReleaseMemory)))
         menu.addItem(.separator())
         menu.addItem(makeMenuItem(title: "磁盘空间分析", action: #selector(menuOpenSpaceAnalyzer)))
-        menu.addItem(makeMenuItem(title: "应用强力卸载", action: #selector(menuOpenUninstaller)))
+        menu.addItem(makeMenuItem(title: "应用卸载", action: #selector(menuOpenUninstaller)))
         menu.addItem(makeMenuItem(title: "隐私设备守护", action: #selector(menuOpenPrivacyGuard)))
         menu.addItem(makeMenuItem(title: "网络测速", action: #selector(menuOpenNetworkSpeed)))
         menu.addItem(.separator())
-        menu.addItem(makeMenuItem(title: "偏好设置与菜单栏定制...", action: #selector(menuOpenSettings)))
+        menu.addItem(makeMenuItem(title: "设置与权限…", action: #selector(menuOpenSettings)))
         menu.addItem(makeMenuItem(title: "退出菜单栏监控", action: #selector(menuQuitAgent)))
 
         statusItem.menu = menu

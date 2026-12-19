@@ -1,4 +1,5 @@
 import CoreKit
+import DesignKit
 import MonitorKit
 import NetworkSpeedKit
 import PrivacyGuardKit
@@ -122,26 +123,26 @@ struct PopoverContentView: View {
                         .frame(width: 44, height: 44)
                         .shadow(color: Color.accentColor.opacity(0.22), radius: 5, x: 0, y: 2)
                     Image(systemName: "sparkles")
-                        .font(.system(size: 19, weight: .semibold))
+                        .font(.app(.title, weight: .semibold))
                         .foregroundColor(.white)
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(viewModel.isEstimatingJunk ? "估算中..." : ByteFormatter.formatBytes(viewModel.estimatedJunkBytes))
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .font(.app(.title, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .contentTransition(.numericText())
                             .foregroundColor(.primary)
                         if !viewModel.isEstimatingJunk && viewModel.estimatedJunkBytes > 0 {
                             Text("可释放")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.app(.caption, weight: .medium))
                                 .foregroundColor(.secondary)
                         }
                     }
 
                     Text(quickCleanSubtitle)
-                        .font(.system(size: 11))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
@@ -161,7 +162,7 @@ struct PopoverContentView: View {
                             ? "清理中..."
                             : (viewModel.isEstimatingJunk ? "扫描中..." : (hasCleanableJunk ? "一键快清" : "重新扫描"))
                     )
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.app(.body, weight: .semibold))
                     .foregroundColor(hasCleanableJunk || viewModel.isCleaning ? .white : .primary)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
@@ -197,7 +198,7 @@ struct PopoverContentView: View {
                             .animation(.spring(response: 0.5, dampingFraction: 0.82), value: viewModel.snapshot.memory.usagePercent)
 
                         Text(String(format: "%.0f%%", viewModel.snapshot.memory.usagePercent))
-                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            .font(.app(.caption2, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .contentTransition(.numericText())
                             .foregroundColor(.primary)
@@ -207,10 +208,10 @@ struct PopoverContentView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text("内存压力")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.app(.callout, weight: .semibold))
                                 .foregroundColor(.primary)
                             Text(memoryStatusLabel)
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(.app(.caption2, weight: .semibold))
                                 .foregroundColor(memoryTint)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1.5)
@@ -218,7 +219,7 @@ struct PopoverContentView: View {
                         }
 
                         Text(memoryGuidanceText)
-                            .font(.system(size: 10.5))
+                            .font(.app(.caption2))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
@@ -229,7 +230,7 @@ struct PopoverContentView: View {
                         viewModel.releaseMemory()
                     } label: {
                         Text(viewModel.isReleasingMemory ? "整理中..." : "释放缓存")
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.app(.caption, weight: .medium))
                             .foregroundColor(.accentColor)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
@@ -264,15 +265,15 @@ struct PopoverContentView: View {
     private func highLoadBanner(_ message: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "flame.fill")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.app(.headline, weight: .semibold))
                 .foregroundColor(.orange)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("系统高负载提示")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.app(.caption, weight: .semibold))
                     .foregroundColor(.primary)
                 Text(message)
-                    .font(.system(size: 10))
+                    .font(.app(.caption2))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
@@ -283,7 +284,7 @@ struct PopoverContentView: View {
                 viewModel.dismissHighLoadAlert()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.app(.caption2, weight: .semibold))
                     .foregroundColor(.secondary)
                     .frame(width: 20, height: 20)
                     .contentShape(Rectangle())
@@ -305,15 +306,15 @@ struct PopoverContentView: View {
     private func privacyAlertBanner(_ alert: PrivacyAlertNotification) -> some View {
         HStack(spacing: 10) {
             Image(systemName: alert.kind.iconName)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.app(.headline, weight: .semibold))
                 .foregroundColor(.red)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(alert.headline)
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.app(.caption, weight: .semibold))
                     .foregroundColor(.primary)
                 Text(alert.detailText)
-                    .font(.system(size: 10))
+                    .font(.app(.caption2))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
@@ -324,7 +325,7 @@ struct PopoverContentView: View {
                 onOpenMainApp("privacy")
             } label: {
                 Text("详情")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.app(.caption2, weight: .semibold))
                     .foregroundColor(.red)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -337,7 +338,7 @@ struct PopoverContentView: View {
                 PrivacyDeviceMonitor.openSystemPrivacySettings(for: alert.kind)
             } label: {
                 Text("设置")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.app(.caption2, weight: .semibold))
                     .foregroundColor(.white)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -349,7 +350,7 @@ struct PopoverContentView: View {
                 viewModel.dismissPrivacyAlert()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.app(.caption2, weight: .semibold))
                     .foregroundColor(.secondary)
             }
             .buttonStyle(.plain)
@@ -368,15 +369,15 @@ struct PopoverContentView: View {
     private func trashLeftoverBanner(_ alert: TrashedAppAlert) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "trash.circle.fill")
-                .font(.system(size: 20))
+                .font(.app(.title))
                 .foregroundColor(.orange)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("发现已卸载应用残留")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.app(.caption, weight: .semibold))
                     .foregroundColor(.primary)
                 Text("\(alert.appName) · \(alert.leftovers.count) 项（\(ByteFormatter.formatBytes(alert.totalLeftoverBytes))）")
-                    .font(.system(size: 10.5))
+                    .font(.app(.caption2))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
@@ -384,7 +385,7 @@ struct PopoverContentView: View {
             .onTapGesture {
                 onOpenMainApp("uninstaller")
             }
-            .help("点击在主程序「应用强力卸载」中查看详情")
+            .help("点击在主程序「应用卸载」中查看详情")
 
             Spacer(minLength: 4)
 
@@ -392,7 +393,7 @@ struct PopoverContentView: View {
                 pendingAction = .cleanLeftovers(alert)
             } label: {
                 Text(viewModel.isCleaningLeftovers ? "清理中" : "清理")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.app(.caption, weight: .semibold))
                     .foregroundColor(.white)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4.5)
@@ -405,7 +406,7 @@ struct PopoverContentView: View {
                 viewModel.dismissTrashAlert(alert)
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.app(.caption2, weight: .semibold))
                     .foregroundColor(.secondary)
             }
             .buttonStyle(.plain)
@@ -478,7 +479,7 @@ struct PopoverContentView: View {
                         .frame(width: 20, height: 20)
 
                     Text(proc.name)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.app(.body, weight: .medium))
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
@@ -489,7 +490,7 @@ struct PopoverContentView: View {
             .frame(height: 28)
 
             Text(ByteFormatter.formatMemoryBytes(proc.memoryBytes))
-                .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                .font(.app(.caption, weight: .medium, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(.secondary)
                 .frame(width: 62, alignment: .trailing)
@@ -498,7 +499,7 @@ struct PopoverContentView: View {
                 pendingAction = .terminateProcess(proc)
             } label: {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 13))
+                    .font(.app(.callout))
                     .foregroundColor(isHovered ? .red.opacity(0.85) : .secondary.opacity(0.35))
             }
             .buttonStyle(.plain)
@@ -546,12 +547,12 @@ struct PopoverContentView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     HStack {
                         Label(ByteFormatter.rootVolumeName, systemImage: "internaldrive")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.app(.body, weight: .semibold))
                             .foregroundColor(.primary)
                             .lineLimit(1)
                         Spacer()
                         Text("可用 \(ByteFormatter.formatBytes(viewModel.snapshot.disk.availableBytes))")
-                            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                            .font(.app(.caption, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundColor(.accentColor)
                     }
@@ -570,7 +571,7 @@ struct PopoverContentView: View {
 
                     HStack {
                         Text("总容量 \(ByteFormatter.formatBytes(viewModel.snapshot.disk.totalBytes)) · 实时监测根目录可用空间")
-                            .font(.system(size: 10.5))
+                            .font(.app(.caption2))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                         Spacer(minLength: 4)
@@ -582,7 +583,7 @@ struct PopoverContentView: View {
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 8.5, weight: .semibold))
                             }
-                            .font(.system(size: 10.5, weight: .medium))
+                            .font(.app(.caption2, weight: .medium))
                             .foregroundColor(.accentColor)
                         }
                         .buttonStyle(.plain)
@@ -595,15 +596,15 @@ struct PopoverContentView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
                         Label("实时网速", systemImage: "network")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.app(.body, weight: .semibold))
                             .foregroundColor(.primary)
                         Spacer()
                         Label(ByteFormatter.formatSpeed(viewModel.snapshot.network.uploadBytesPerSec), systemImage: "arrow.up")
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                            .font(.app(.caption2, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundColor(.blue)
                         Label(ByteFormatter.formatSpeed(viewModel.snapshot.network.downloadBytesPerSec), systemImage: "arrow.down")
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                            .font(.app(.caption2, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundColor(.green)
                     }
@@ -619,32 +620,32 @@ struct PopoverContentView: View {
                            let dl = viewModel.speedTestProgress.downloadMbps,
                            let ul = viewModel.speedTestProgress.uploadMbps {
                             Text("↓ \(SpeedTestProgress.formatMbps(dl)) · ↑ \(SpeedTestProgress.formatMbps(ul))")
-                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                .font(.app(.caption2, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundColor(.primary)
                             if let ping = viewModel.speedTestProgress.pingMs {
                                 Text("\(Int(ping.rounded()))ms")
-                                    .font(.system(size: 10))
+                                    .font(.app(.caption2))
                                     .monospacedDigit()
                                     .foregroundColor(.secondary)
                             }
                         } else if viewModel.speedTestProgress.phase.isRunning {
                             Text(viewModel.speedTestProgress.phase.title)
-                                .font(.system(size: 10.5))
+                                .font(.app(.caption2))
                                 .foregroundColor(.secondary)
                             if viewModel.speedTestProgress.currentMbps > 0 {
                                 Text(SpeedTestProgress.formatMbps(viewModel.speedTestProgress.currentMbps))
-                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                    .font(.app(.caption2, weight: .semibold, design: .rounded))
                                     .monospacedDigit()
                                     .foregroundColor(.green)
                             }
                         } else if case .failed = viewModel.speedTestProgress.phase {
                             Text("测速失败，请检查网络连接")
-                                .font(.system(size: 10.5))
+                                .font(.app(.caption2))
                                 .foregroundColor(.red)
                         } else {
                             Text("点击右侧快速测试当前宽带上下行速率")
-                                .font(.system(size: 10.5))
+                                .font(.app(.caption2))
                                 .foregroundColor(.secondary)
                         }
 
@@ -654,7 +655,7 @@ struct PopoverContentView: View {
                             onOpenMainApp("network_speed")
                         } label: {
                             Text("详情")
-                                .font(.system(size: 10.5, weight: .medium))
+                                .font(.app(.caption2, weight: .medium))
                                 .foregroundColor(.secondary)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3.5)
@@ -670,7 +671,7 @@ struct PopoverContentView: View {
                             viewModel.toggleQuickSpeedTest()
                         } label: {
                             Text(viewModel.speedTestProgress.phase.isRunning ? "停止" : "测速")
-                                .font(.system(size: 10.5, weight: .semibold))
+                                .font(.app(.caption2, weight: .semibold))
                                 .foregroundColor(.accentColor)
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 3.5)
@@ -689,11 +690,11 @@ struct PopoverContentView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("隐私与提醒守护")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.app(.caption, weight: .semibold))
                             .foregroundColor(.secondary)
                         Spacer()
                         Text(viewModel.privacySnapshot.anyActive ? "检测到设备调用" : "实时硬件监测")
-                            .font(.system(size: 10.5, weight: viewModel.privacySnapshot.anyActive ? .semibold : .regular))
+                            .font(.app(.caption2, weight: viewModel.privacySnapshot.anyActive ? .semibold : .regular))
                             .foregroundColor(viewModel.privacySnapshot.anyActive ? .red : .secondary.opacity(0.75))
                     }
 
@@ -774,7 +775,7 @@ struct PopoverContentView: View {
                     .animation(.spring(response: 0.5, dampingFraction: 0.82), value: progress)
 
                 Text(value)
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .font(.app(.body, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .foregroundColor(.primary)
@@ -783,7 +784,7 @@ struct PopoverContentView: View {
 
             VStack(spacing: 1) {
                 Text(label)
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.app(.caption2, weight: .semibold))
                     .foregroundColor(.primary)
                 Text(sublabel)
                     .font(.system(size: 9.5))
@@ -807,10 +808,10 @@ struct PopoverContentView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.app(.caption, weight: .semibold))
                     .foregroundColor(isLiveActive ? .red : (isOn.wrappedValue ? tint : .secondary))
                 Text(title)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 if isLiveActive {
@@ -822,7 +823,7 @@ struct PopoverContentView: View {
 
             HStack {
                 Text(isLiveActive ? "调用中" : (isOn.wrappedValue ? "已开启" : "未开启"))
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.app(.caption2, weight: .medium))
                     .foregroundColor(isLiveActive ? .red : (isOn.wrappedValue ? .green : .secondary))
                 Spacer()
                 Toggle("", isOn: isOn)
@@ -867,15 +868,15 @@ struct PopoverContentView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 7) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12))
+                    .font(.app(.body))
                     .foregroundColor(tint)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.app(.caption, weight: .semibold))
                         .foregroundColor(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(message)
-                        .font(.system(size: 11))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -888,7 +889,7 @@ struct PopoverContentView: View {
                         onOpenMainApp(route)
                     }
                     .buttonStyle(.link)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
                 }
 
                 Spacer(minLength: 4)
@@ -934,10 +935,10 @@ struct PopoverContentView: View {
         let tint: Color = viewModel.statusMessageIsWarning ? .orange : .green
         return HStack(spacing: 6) {
             Image(systemName: viewModel.statusMessageIsWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .font(.system(size: 11.5))
+                .font(.app(.caption))
                 .foregroundColor(tint)
             Text(message)
-                .font(.system(size: 11, weight: .medium))
+                .font(.app(.caption, weight: .medium))
                 .foregroundColor(.primary)
                 .lineLimit(1)
             Spacer(minLength: 4)
@@ -971,7 +972,7 @@ struct PopoverContentView: View {
                 onQuitAgent()
             } label: {
                 Image(systemName: "power")
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.app(.body, weight: .medium))
                     .foregroundColor(hoveredFooterButton == "quit" ? .red : .secondary)
                     .frame(width: 28, height: 28)
                     .background(Circle().fill(Color.primary.opacity(hoveredFooterButton == "quit" ? 0.11 : 0.06)))
@@ -990,9 +991,9 @@ struct PopoverContentView: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "macwindow")
-                        .font(.system(size: 11.5, weight: .semibold))
-                    Text("打开主程序 · 深度体检")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.app(.caption, weight: .semibold))
+                    Text("打开 MacBreeze")
+                        .font(.app(.body, weight: .semibold))
                 }
                 .foregroundColor(.white)
                 .padding(.horizontal, 16)
@@ -1020,14 +1021,14 @@ struct PopoverContentView: View {
                 onOpenMainApp("settings")
             } label: {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.app(.body, weight: .medium))
                     .foregroundColor(hoveredFooterButton == "settings" ? .primary : .secondary)
                     .frame(width: 28, height: 28)
                     .background(Circle().fill(Color.primary.opacity(hoveredFooterButton == "settings" ? 0.11 : 0.06)))
             }
             .buttonStyle(.plain)
-            .help("偏好设置与菜单栏定制")
-            .accessibilityLabel("偏好设置")
+            .help("设置与权限")
+            .accessibilityLabel("设置与权限")
             .onHover { hovering in
                 hoveredFooterButton = hovering ? "settings" : (hoveredFooterButton == "settings" ? nil : hoveredFooterButton)
             }
@@ -1036,7 +1037,7 @@ struct PopoverContentView: View {
                 viewModel.refreshJunkEstimate()
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.app(.body, weight: .medium))
                     .foregroundColor(hoveredFooterButton == "refresh" ? .primary : .secondary)
                     .frame(width: 28, height: 28)
                     .background(Circle().fill(Color.primary.opacity(hoveredFooterButton == "refresh" ? 0.11 : 0.06)))

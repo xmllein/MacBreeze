@@ -1,11 +1,11 @@
 import AppKit
 import CoreKit
+import DesignKit
 import PrivacyGuardKit
 import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var mainViewModel: MainViewModel
-    let onBack: () -> Void
 
     @State private var menuBarSettings: MenuBarDisplaySettings = MenuBarDisplaySettings.load()
     @State private var privacySettings: PrivacyGuardSettings = PrivacyGuardSettings.load()
@@ -16,9 +16,8 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             ModuleHeaderView(
-                title: "偏好设置与权限中心",
-                subtitle: "定制顶部菜单栏宽度、系统权限授权与后台守护策略",
-                onBack: onBack
+                title: "设置与权限",
+                subtitle: "菜单栏显示内容、系统权限和特权助手"
             ) {
                 Button {
                     refreshSystemStates()
@@ -26,9 +25,9 @@ struct SettingsView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.app(.caption, weight: .semibold))
                         Text("重新检测")
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.app(.caption, weight: .medium))
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
@@ -79,9 +78,9 @@ struct SettingsView: View {
                 )
                 VStack(alignment: .leading, spacing: 1) {
                     Text("顶部菜单栏显示定制")
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.app(.callout, weight: .semibold))
                     Text("关闭不需要的指标可显著节省刘海屏 MacBook 菜单栏空间，修改立即实时生效")
-                        .font(.system(size: 11))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                 }
                 Spacer()
@@ -94,7 +93,7 @@ struct SettingsView: View {
             // Live Menu Bar Preview Strip
             HStack {
                 Text("菜单栏实时预览")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
                     .foregroundColor(.secondary)
                 Spacer()
                 menuBarPreviewPill
@@ -157,7 +156,7 @@ struct SettingsView: View {
                         .fill(mainViewModel.isMenuBarAgentRunning ? Color.green : Color.secondary.opacity(0.5))
                         .frame(width: 7, height: 7)
                     Text(mainViewModel.isMenuBarAgentRunning ? "菜单栏监控进程正在后台低内存运行" : "菜单栏监控进程当前未运行")
-                        .font(.system(size: 11.5))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                 }
                 Spacer()
@@ -166,8 +165,8 @@ struct SettingsView: View {
                         mainViewModel.launchMenuBarAgent()
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: "play.fill").font(.system(size: 10))
-                            Text("立即启动菜单栏监控").font(.system(size: 11.5, weight: .semibold))
+                            Image(systemName: "play.fill").font(.app(.caption2))
+                            Text("立即启动菜单栏监控").font(.app(.caption, weight: .semibold))
                         }
                     }
                     .buttonStyle(ApplePrimaryButtonStyle(gradient: ApplePalette.mintGradient, horizontalPadding: 12, verticalPadding: 5))
@@ -184,13 +183,13 @@ struct SettingsView: View {
             HStack(spacing: menuBarSettings.compactMode ? 5 : 7) {
                 if !anyMetric {
                     Image(systemName: "sparkles")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.app(.body, weight: .semibold))
                         .foregroundColor(.primary)
                 } else {
                     if menuBarSettings.showCPU {
                         VStack(spacing: 0) {
                             Text("18%")
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .font(.app(.caption2, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                             if !menuBarSettings.compactMode {
                                 Text("CPU")
@@ -205,7 +204,7 @@ struct SettingsView: View {
                     if menuBarSettings.showMemory {
                         VStack(spacing: 0) {
                             Text("54%")
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .font(.app(.caption2, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                             if !menuBarSettings.compactMode {
                                 Text("MEM")
@@ -260,9 +259,9 @@ struct SettingsView: View {
                 )
                 VStack(alignment: .leading, spacing: 1) {
                     Text("系统权限引导中心")
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.app(.callout, weight: .semibold))
                     Text("授予完全磁盘访问权限后，可深度扫描 Safari、邮件及系统受保护目录缓存")
-                        .font(.system(size: 11))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                 }
                 Spacer()
@@ -271,13 +270,13 @@ struct SettingsView: View {
             // Full Disk Access Status Row
             HStack(spacing: 12) {
                 Image(systemName: hasFullDiskAccess ? "checkmark.seal.fill" : "exclamationmark.shield.fill")
-                    .font(.system(size: 20))
+                    .font(.app(.title))
                     .foregroundColor(hasFullDiskAccess ? .green : .orange)
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text("完全磁盘访问权限 (Full Disk Access)")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.app(.body, weight: .semibold))
                         ApplePillBadge(
                             text: hasFullDiskAccess ? "已授权" : "未授权",
                             tint: hasFullDiskAccess ? .green : .orange
@@ -288,7 +287,7 @@ struct SettingsView: View {
                             ? "已具备完整目录扫描与深度清理能力，Safari/Mail 及应用沙盒残留均可正常检测。"
                             : "尚未授予此权限，部分系统目录、浏览器缓存及废纸篓应用残留将无法读取。"
                     )
-                    .font(.system(size: 11))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                 }
 
@@ -299,7 +298,7 @@ struct SettingsView: View {
                         NSWorkspace.shared.open(url)
                     }
                 }
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.app(.caption, weight: .medium))
                 .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
             }
             .padding(11)
@@ -317,7 +316,7 @@ struct SettingsView: View {
             // Quick Privacy Settings Links
             HStack(spacing: 8) {
                 Text("系统隐私快捷入口")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
                     .foregroundColor(.secondary)
 
                 ForEach(PrivacyDeviceKind.allCases) { kind in
@@ -326,9 +325,9 @@ struct SettingsView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: kind.iconName)
-                                .font(.system(size: 10.5))
+                                .font(.app(.caption2))
                             Text(kind.title)
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.app(.caption, weight: .medium))
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -381,17 +380,17 @@ struct SettingsView: View {
     private var privilegedHelperRow: some View {
         HStack(spacing: 12) {
             Image(systemName: helperManager.state == .enabled ? "checkmark.seal.fill" : "lock.trianglebadge.exclamationmark.fill")
-                .font(.system(size: 20))
+                .font(.app(.title))
                 .foregroundColor(helperTint)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text("特权助手 (Privileged Helper)")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.app(.body, weight: .semibold))
                     ApplePillBadge(text: helperBadgeText, tint: helperTint)
                 }
                 Text(helperDetailText)
-                    .font(.system(size: 11))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -401,20 +400,20 @@ struct SettingsView: View {
             switch helperManager.state {
             case .notRegistered, .failed:
                 Button("安装助手") { helperManager.register() }
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
                     .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
             case .requiresApproval:
                 HStack(spacing: 6) {
                     Button("打开登录项") { helperManager.openLoginItemsSettings() }
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.app(.caption, weight: .medium))
                         .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
                     Button("取消安装") { helperManager.unregister() }
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.app(.caption, weight: .medium))
                         .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
                 }
             case .enabled:
                 Button("卸载助手") { helperManager.unregister() }
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
                     .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
             case .notBundled:
                 EmptyView()
@@ -452,16 +451,16 @@ struct SettingsView: View {
             )
             VStack(alignment: .leading, spacing: 2) {
                 Text("隐私与高负载提醒")
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.app(.callout, weight: .semibold))
                 Text(enabled.isEmpty ? "所有提醒都已关闭" : "已开启：\(enabled.joined(separator: "、"))")
-                    .font(.system(size: 11))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
             }
             Spacer()
             Button("在隐私设备守护中设置") {
                 _ = mainViewModel.openFeature(id: "privacy")
             }
-            .font(.system(size: 11.5, weight: .medium))
+            .font(.app(.caption, weight: .medium))
             .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
         }
         .padding(14)
@@ -470,19 +469,39 @@ struct SettingsView: View {
 
     // MARK: - 4. Architecture & About Card
 
+    /// Marketing version from Info.plist; "开发版" when running outside a packaged app.
+    private static var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "开发版"
+    }
+
     private var aboutArchitectureCard: some View {
         HStack(spacing: 12) {
             Image(systemName: "cpu")
-                .font(.system(size: 18))
+                .font(.app(.title))
                 .foregroundColor(.accentColor)
             VStack(alignment: .leading, spacing: 2) {
-                Text("MacBreeze · 原生 Swift 6 三进程低内存架构")
-                    .font(.system(size: 12.5, weight: .semibold))
-                Text("主程序关闭窗口即彻底退出释放 0 MB；菜单栏监控独立驻留 (~15 MB)；所有照片与文件比对 100% 本地离线完成。")
-                    .font(.system(size: 11))
+                Text("MacBreeze \(Self.appVersion)")
+                    .font(.app(.body, weight: .semibold))
+                Text("扫描和比对都在这台 Mac 上完成，不收集任何数据。关闭主窗口后主程序会完全退出，菜单栏监控单独运行。")
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
+            Button("网站") {
+                if let url = URL(string: "https://xmllein.github.io/MacBreeze/") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            .font(.app(.caption, weight: .medium))
+            .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
+            Button("反馈问题") {
+                if let url = URL(string: "https://github.com/xmllein/MacBreeze/issues") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            .font(.app(.caption, weight: .medium))
+            .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
         }
         .padding(13)
         .background(cardSurface)
@@ -492,10 +511,10 @@ struct SettingsView: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.app(.body, weight: .medium))
                     .foregroundColor(.primary)
                 Text(subtitle)
-                    .font(.system(size: 10))
+                    .font(.app(.caption2))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }

@@ -1,4 +1,5 @@
 import CoreKit
+import DesignKit
 import SwiftUI
 
 struct AppSidebarView: View {
@@ -10,21 +11,20 @@ struct AppSidebarView: View {
         let id: String
         let title: String
         let icon: String
-        let tint: Color
     }
 
     private let cleanEntries: [SidebarEntry] = [
-        SidebarEntry(id: "large_file", title: "大文件清理", icon: "folder.badge.gearshape", tint: .blue),
-        SidebarEntry(id: "duplicate_file", title: "重复文件清理", icon: "square.on.square", tint: .cyan),
-        SidebarEntry(id: "similar_photo", title: "相似照片清理", icon: "photo.on.rectangle.angled", tint: .purple),
-        SidebarEntry(id: "space_analyze", title: "磁盘空间分析", icon: "internaldrive", tint: .indigo),
+        SidebarEntry(id: "large_file", title: "大文件清理", icon: "folder.badge.gearshape"),
+        SidebarEntry(id: "duplicate_file", title: "重复文件清理", icon: "square.on.square"),
+        SidebarEntry(id: "similar_photo", title: "相似照片清理", icon: "photo.on.rectangle.angled"),
+        SidebarEntry(id: "space_analyze", title: "磁盘空间分析", icon: "internaldrive"),
     ]
 
     private let systemEntries: [SidebarEntry] = [
-        SidebarEntry(id: "uninstaller", title: "应用强力卸载", icon: "trash", tint: .red),
-        SidebarEntry(id: "startup", title: "开机启动项", icon: "power.circle", tint: .orange),
-        SidebarEntry(id: "privacy", title: "隐私设备守护", icon: "lock.shield", tint: .teal),
-        SidebarEntry(id: "network_speed", title: "网络测速", icon: "speedometer", tint: .green),
+        SidebarEntry(id: "uninstaller", title: "应用卸载", icon: "trash"),
+        SidebarEntry(id: "startup", title: "开机启动项", icon: "power.circle"),
+        SidebarEntry(id: "privacy", title: "隐私设备守护", icon: "lock.shield"),
+        SidebarEntry(id: "network_speed", title: "网络测速", icon: "speedometer"),
     ]
 
     var body: some View {
@@ -37,7 +37,7 @@ struct AppSidebarView: View {
                     VStack(spacing: 3) {
                         sidebarRow(
                             id: "home",
-                            title: "概览首页",
+                            title: "概览",
                             icon: "house.fill",
                             tint: .accentColor,
                             isSelected: currentRouteID == "home"
@@ -68,7 +68,7 @@ struct AppSidebarView: View {
             VStack(spacing: 6) {
                 sidebarRow(
                     id: "settings",
-                    title: "偏好设置与权限",
+                    title: "设置与权限",
                     icon: "gearshape.fill",
                     tint: .secondary,
                     isSelected: currentRouteID == "settings"
@@ -79,10 +79,10 @@ struct AppSidebarView: View {
                 if let health = viewModel.quickHealth {
                     HStack(spacing: 5) {
                         Image(systemName: "internaldrive")
-                            .font(.system(size: 10))
+                            .font(.app(.caption2))
                             .foregroundColor(.secondary)
                         Text("可用 \(ByteFormatter.formatBytes(health.diskAvailableBytes))")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .font(.app(.caption, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundColor(ApplePalette.healthColor(for: health.level))
                         Spacer()
@@ -100,7 +100,7 @@ struct AppSidebarView: View {
     private func sidebarSection(title: String, entries: [SidebarEntry]) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.app(.caption2, weight: .semibold))
                 .foregroundColor(.secondary.opacity(0.8))
                 .padding(.horizontal, 10)
                 .padding(.bottom, 2)
@@ -110,7 +110,7 @@ struct AppSidebarView: View {
                     id: entry.id,
                     title: entry.title,
                     icon: entry.icon,
-                    tint: entry.tint,
+                    tint: ApplePalette.tint(for: entry.id),
                     isSelected: currentRouteID == entry.id
                 ) {
                     _ = viewModel.openFeature(id: entry.id)
@@ -131,12 +131,12 @@ struct AppSidebarView: View {
         return Button(action: action) {
             HStack(spacing: 9) {
                 Image(systemName: icon)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                    .font(.app(.callout, weight: isSelected ? .semibold : .medium))
                     .foregroundColor(isSelected ? .white : tint)
                     .frame(width: 18)
 
                 Text(title)
-                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                    .font(.app(.body, weight: isSelected ? .semibold : .medium))
                     .foregroundColor(isSelected ? .white : .primary)
                     .lineLimit(1)
 
@@ -168,7 +168,7 @@ struct AppSidebarView: View {
     private func activityIndicator(for id: String) -> some View {
         switch id {
         case "smart_scan":
-            if viewModel.isSmartScanRunning {
+            if viewModel.isSmartScanRunning || viewModel.isCleaning {
                 SidebarActivitySpinner()
             }
         case "large_file":

@@ -1,5 +1,6 @@
 import AppKit
 import CoreKit
+import DesignKit
 import NetworkSpeedKit
 import SwiftUI
 
@@ -63,7 +64,6 @@ final class NetworkSpeedTestViewModel: ObservableObject {
 
 struct NetworkSpeedTestView: View {
     @ObservedObject var viewModel: NetworkSpeedTestViewModel
-    let onBack: () -> Void
 
     private static let historyDateFormatter: DateFormatter = {
         let df = DateFormatter()
@@ -95,24 +95,24 @@ struct NetworkSpeedTestView: View {
                         VStack(alignment: .leading, spacing: 11) {
                             HStack(spacing: 8) {
                                 Text(viewModel.progress.phase.title)
-                                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                                    .font(.app(.title, weight: .semibold, design: .rounded))
                                 if let grade = viewModel.progress.qualityGrade, viewModel.progress.phase == .completed {
                                     ApplePillBadge(text: grade.rawValue, tint: gradeTint(grade))
                                 }
                             }
 
                             Text(statusSubtitle)
-                                .font(.system(size: 12))
+                                .font(.app(.body))
                                 .foregroundColor(.secondary)
                                 .lineSpacing(3)
                                 .fixedSize(horizontal: false, vertical: true)
 
                             HStack(spacing: 8) {
                                 Image(systemName: "server.rack")
-                                    .font(.system(size: 11))
+                                    .font(.app(.caption))
                                     .foregroundColor(.secondary)
                                 Text("测速节点：\(viewModel.progress.serverName)")
-                                    .font(.system(size: 11.5))
+                                    .font(.app(.caption))
                                     .foregroundColor(.secondary)
                             }
 
@@ -127,8 +127,8 @@ struct NetworkSpeedTestView: View {
                                         viewModel.cancelTest()
                                     } label: {
                                         HStack(spacing: 6) {
-                                            Image(systemName: "stop.fill").font(.system(size: 11))
-                                            Text("停止测速").font(.system(size: 13, weight: .semibold))
+                                            Image(systemName: "stop.fill").font(.app(.caption))
+                                            Text("停止测速").font(.app(.callout, weight: .semibold))
                                         }
                                         .padding(.horizontal, 18)
                                         .padding(.vertical, 8)
@@ -139,9 +139,9 @@ struct NetworkSpeedTestView: View {
                                         viewModel.startTest()
                                     } label: {
                                         HStack(spacing: 6) {
-                                            Image(systemName: "speedometer").font(.system(size: 13, weight: .semibold))
+                                            Image(systemName: "speedometer").font(.app(.callout, weight: .semibold))
                                             Text(viewModel.progress.phase == .completed ? "重新测速" : "开始测速")
-                                                .font(.system(size: 13, weight: .semibold))
+                                                .font(.app(.callout, weight: .semibold))
                                         }
                                         .padding(.horizontal, 22)
                                         .padding(.vertical, 9)
@@ -153,8 +153,8 @@ struct NetworkSpeedTestView: View {
                                             viewModel.copyLatestResult()
                                         } label: {
                                             HStack(spacing: 5) {
-                                                Image(systemName: "doc.on.doc").font(.system(size: 11.5))
-                                                Text("复制结果").font(.system(size: 12, weight: .medium))
+                                                Image(systemName: "doc.on.doc").font(.app(.caption))
+                                                Text("复制结果").font(.app(.body, weight: .medium))
                                             }
                                             .padding(.horizontal, 14)
                                             .padding(.vertical, 8.5)
@@ -216,17 +216,17 @@ struct NetworkSpeedTestView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("吞吐速率曲线")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.app(.body, weight: .semibold))
                             Text("悬停曲线可查看采样点速率")
-                                .font(.system(size: 10.5))
+                                .font(.app(.caption2))
                                 .foregroundColor(.secondary.opacity(0.8))
                             Spacer()
                             HStack(spacing: 12) {
                                 Label("下载", systemImage: "circle.fill")
-                                    .font(.system(size: 10.5))
+                                    .font(.app(.caption2))
                                     .foregroundColor(.green)
                                 Label("上传", systemImage: "circle.fill")
-                                    .font(.system(size: 10.5))
+                                    .font(.app(.caption2))
                                     .foregroundColor(.blue)
                             }
                         }
@@ -253,8 +253,7 @@ struct NetworkSpeedTestView: View {
     private var topHeader: some View {
         ModuleHeaderView(
             title: "网络测速",
-            subtitle: "无缓存实时测量下载带宽、上传带宽、网络延迟与抖动",
-            onBack: onBack
+            subtitle: "测量下载、上传速度和网络延迟"
         )
     }
 
@@ -262,14 +261,14 @@ struct NetworkSpeedTestView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("历史测速记录")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.app(.body, weight: .semibold))
                 ApplePillBadge(text: "\(viewModel.history.count) 条", tint: .secondary)
                 Spacer()
                 if !viewModel.history.isEmpty {
                     Button("清空记录") {
                         viewModel.clearHistory()
                     }
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
                     .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 10, verticalPadding: 4))
                 }
             }
@@ -277,10 +276,10 @@ struct NetworkSpeedTestView: View {
             if viewModel.history.isEmpty {
                 HStack(spacing: 8) {
                     Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 14))
+                        .font(.app(.callout))
                         .foregroundColor(.secondary)
                     Text("完成测速后将自动保存最近 12 次宽带测速记录，便于对比不同网络环境。")
-                        .font(.system(size: 11.5))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                     Spacer()
                 }
@@ -291,7 +290,7 @@ struct NetworkSpeedTestView: View {
                     ForEach(viewModel.history) { rec in
                         HStack(spacing: 12) {
                             Text(Self.historyDateFormatter.string(from: rec.testedAt))
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .font(.app(.caption, weight: .medium, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundColor(.secondary)
                                 .frame(width: 82, alignment: .leading)
@@ -303,7 +302,7 @@ struct NetworkSpeedTestView: View {
                                     .font(.system(size: 9.5, weight: .semibold))
                                     .foregroundColor(.green)
                                 Text(SpeedTestProgress.formatMbps(rec.downloadMbps))
-                                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                    .font(.app(.caption, weight: .semibold, design: .rounded))
                                     .monospacedDigit()
                             }
                             .frame(width: 96, alignment: .leading)
@@ -313,20 +312,20 @@ struct NetworkSpeedTestView: View {
                                     .font(.system(size: 9.5, weight: .semibold))
                                     .foregroundColor(.blue)
                                 Text(SpeedTestProgress.formatMbps(rec.uploadMbps))
-                                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                                    .font(.app(.caption, weight: .medium, design: .rounded))
                                     .monospacedDigit()
                             }
                             .frame(width: 96, alignment: .leading)
 
                             Text(String(format: "Ping %.0f ms", rec.pingMs))
-                                .font(.system(size: 11, design: .rounded))
+                                .font(.app(.caption, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundColor(.secondary)
 
                             Spacer()
 
                             Text(rec.serverName)
-                                .font(.system(size: 10.5))
+                                .font(.app(.caption2))
                                 .foregroundColor(.secondary.opacity(0.8))
                                 .lineLimit(1)
                         }
@@ -405,11 +404,11 @@ struct NetworkSpeedTestView: View {
                         .monospacedDigit()
                         .contentTransition(.numericText())
                     Text("Mbps")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.app(.caption, weight: .semibold))
                         .foregroundColor(.secondary)
                     if displayMbps > 0 {
                         Text(SpeedTestProgress.formatMBPerSec(fromMbps: displayMbps))
-                            .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                            .font(.app(.caption2, weight: .medium, design: .rounded))
                             .monospacedDigit()
                             .foregroundColor(activeColor)
                     }
@@ -518,21 +517,21 @@ struct NetworkSpeedTestView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 Image(systemName: icon)
-                    .font(.system(size: 12))
+                    .font(.app(.body))
                     .foregroundColor(tint)
                 Text(title)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
                     .foregroundColor(.secondary)
             }
 
             Text(value)
-                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .font(.app(.title, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(.primary)
                 .lineLimit(1)
 
             Text(subtitle)
-                .font(.system(size: 10))
+                .font(.app(.caption2))
                 .foregroundColor(.secondary)
                 .lineLimit(1)
         }
@@ -630,7 +629,7 @@ private struct SpeedCurveChart: View {
 
                     if !hasData {
                         Text("测速开始后将在此绘制实时带宽曲线（单位：Mbps）")
-                            .font(.system(size: 11))
+                            .font(.app(.caption))
                             .foregroundColor(.secondary.opacity(0.75))
                     }
 
@@ -677,7 +676,7 @@ private struct SpeedCurveChart: View {
                     .foregroundColor(.blue)
             }
         }
-        .font(.system(size: 10, weight: .semibold, design: .rounded))
+        .font(.app(.caption2, weight: .semibold, design: .rounded))
         .monospacedDigit()
         .padding(.horizontal, 8)
         .padding(.vertical, 3.5)

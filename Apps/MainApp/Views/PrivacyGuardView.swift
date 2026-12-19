@@ -1,4 +1,5 @@
 import CoreKit
+import DesignKit
 import PrivacyGuardKit
 import SwiftUI
 
@@ -78,7 +79,6 @@ final class PrivacyGuardViewModel: ObservableObject {
 
 struct PrivacyGuardView: View {
     @ObservedObject var viewModel: PrivacyGuardViewModel
-    let onBack: () -> Void
 
     private static let timeFormatter: DateFormatter = {
         let df = DateFormatter()
@@ -94,13 +94,13 @@ struct PrivacyGuardView: View {
             if let alert = viewModel.latestAlert {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.shield.fill")
-                        .font(.system(size: 16))
+                        .font(.app(.headline))
                         .foregroundColor(.red)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(alert.headline)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.app(.body, weight: .semibold))
                         Text(alert.detailText)
-                            .font(.system(size: 11))
+                            .font(.app(.caption))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
@@ -108,14 +108,14 @@ struct PrivacyGuardView: View {
                     Button("前往系统设置") {
                         PrivacyDeviceMonitor.openSystemPrivacySettings(for: alert.kind)
                     }
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
                     .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 11, verticalPadding: 5))
 
                     Button {
                         viewModel.latestAlert = nil
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 10))
+                            .font(.app(.caption2))
                             .foregroundColor(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -168,13 +168,13 @@ struct PrivacyGuardView: View {
                     // Menu Bar Integration Info + High-Load Guard Sync Card
                     HStack(spacing: 12) {
                         Image(systemName: "checkmark.shield.fill")
-                            .font(.system(size: 18))
+                            .font(.app(.title))
                             .foregroundColor(.teal)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("已与顶部菜单栏守护及历史记录双向同步")
-                                .font(.system(size: 12.5, weight: .semibold))
-                            Text("即使关闭主窗口，菜单栏驻留进程仍会持续监测并记录摄像头、麦克风与录屏调用；再次打开主程序可查看完整历史。")
-                                .font(.system(size: 11))
+                            Text("关闭主窗口后仍会继续提醒")
+                                .font(.app(.body, weight: .semibold))
+                            Text("菜单栏监控运行时，会继续记录摄像头、麦克风和录屏的使用；再打开主程序可以看到完整记录。")
+                                .font(.app(.caption))
                                 .foregroundColor(.secondary)
                         }
                         Spacer(minLength: 10)
@@ -187,7 +187,7 @@ struct PrivacyGuardView: View {
                         ))
                         .toggleStyle(.switch)
                         .controlSize(.small)
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.app(.caption, weight: .medium))
                     }
                     .padding(12)
                     .background(
@@ -203,14 +203,14 @@ struct PrivacyGuardView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("实时设备调用记录")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.app(.callout, weight: .semibold))
                             ApplePillBadge(text: "\(viewModel.events.count) 条", tint: .secondary)
                             Spacer()
                             if !viewModel.events.isEmpty {
                                 Button("清空历史") {
                                     viewModel.clearHistory()
                                 }
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.app(.caption, weight: .medium))
                                 .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 10, verticalPadding: 4.5))
                             }
                         }
@@ -218,13 +218,13 @@ struct PrivacyGuardView: View {
                         if viewModel.events.isEmpty {
                             HStack(spacing: 10) {
                                 Image(systemName: "shield.lefthalf.filled")
-                                    .font(.system(size: 20))
+                                    .font(.app(.title))
                                     .foregroundColor(.green)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("暂无隐私设备调用记录")
-                                        .font(.system(size: 12.5, weight: .medium))
+                                        .font(.app(.body, weight: .medium))
                                     Text("当有应用调用摄像头、麦克风或进行屏幕录制时，这里将实时记录时间与关联应用。")
-                                        .font(.system(size: 11))
+                                        .font(.app(.caption))
                                         .foregroundColor(.secondary)
                                 }
                                 Spacer()
@@ -254,19 +254,15 @@ struct PrivacyGuardView: View {
 
     private var topHeader: some View {
         ModuleHeaderView(
-            title: "隐私设备调用守护",
-            subtitle: "基于 CoreMediaIO & CoreAudio 底层硬件状态实时监测",
-            onBack: {
-                viewModel.stopMonitoring()
-                onBack()
-            }
+            title: "隐私设备守护",
+            subtitle: "摄像头、麦克风或录屏一被使用就提醒你，并记录是哪个应用"
         ) {
             HStack(spacing: 6) {
                 Circle()
                     .fill(viewModel.snapshot.anyActive ? Color.red : Color.green)
                     .frame(width: 7, height: 7)
                 Text(viewModel.snapshot.anyActive ? "检测到设备正在调用" : "全部设备安全空闲")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
                     .foregroundColor(viewModel.snapshot.anyActive ? .red : .secondary)
             }
             .padding(.horizontal, 10)
@@ -290,7 +286,7 @@ struct PrivacyGuardView: View {
                         .fill((state.isActive ? Color.red : tint).opacity(0.14))
                         .frame(width: 34, height: 34)
                     Image(systemName: state.kind.iconName)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.app(.headline, weight: .semibold))
                         .foregroundColor(state.isActive ? .red : tint)
                 }
 
@@ -304,22 +300,22 @@ struct PrivacyGuardView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(state.kind.title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.app(.callout, weight: .semibold))
                 if state.isActive {
                     Text(state.activeDeviceNames.first ?? "硬件已激活")
-                        .font(.system(size: 11))
+                        .font(.app(.caption))
                         .foregroundColor(.red)
                         .lineLimit(1)
                 } else {
                     Text("未检测到占用进程")
-                        .font(.system(size: 11))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                 }
             }
 
             if !state.suspectedApps.isEmpty {
                 Text("关联：\(state.suspectedApps.joined(separator: "、"))")
-                    .font(.system(size: 10.5))
+                    .font(.app(.caption2))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
@@ -332,13 +328,13 @@ struct PrivacyGuardView: View {
                 Toggle("开启提醒", isOn: isGuardEnabled)
                     .toggleStyle(.switch)
                     .controlSize(.mini)
-                    .font(.system(size: 11))
+                    .font(.app(.caption))
                 Spacer()
                 Button {
                     PrivacyDeviceMonitor.openSystemPrivacySettings(for: state.kind)
                 } label: {
                     Text("权限设置")
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.app(.caption2, weight: .medium))
                         .foregroundColor(.accentColor)
                 }
                 .buttonStyle(.plain)
@@ -362,21 +358,21 @@ struct PrivacyGuardView: View {
     private func eventRow(_ event: PrivacyAccessEvent) -> some View {
         HStack(spacing: 10) {
             Image(systemName: event.kind.iconName)
-                .font(.system(size: 13))
+                .font(.app(.callout))
                 .foregroundColor(event.isOngoing ? .red : .secondary)
                 .frame(width: 24)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text("\(event.kind.title) · \(event.deviceName)")
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.app(.body, weight: .medium))
                     if event.isOngoing {
                         ApplePillBadge(text: "进行中", tint: .red)
                     }
                 }
                 if !event.suspectedApps.isEmpty {
                     Text("可能关联应用：\(event.suspectedApps.joined(separator: "、"))")
-                        .font(.system(size: 10.5))
+                        .font(.app(.caption2))
                         .foregroundColor(.secondary)
                 }
             }
@@ -385,10 +381,10 @@ struct PrivacyGuardView: View {
 
             VStack(alignment: .trailing, spacing: 2) {
                 Text(Self.timeFormatter.string(from: event.startedAt))
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .font(.app(.caption, weight: .medium, design: .rounded))
                     .monospacedDigit()
                 Text(event.isOngoing ? "活跃中" : String(format: "持续 %.0f 秒", max(1, event.durationSeconds)))
-                    .font(.system(size: 10))
+                    .font(.app(.caption2))
                     .monospacedDigit()
                     .foregroundColor(.secondary)
             }

@@ -1,5 +1,6 @@
 import AppKit
 import CoreKit
+import DesignKit
 import SwiftUI
 import UninstallerKit
 
@@ -220,7 +221,6 @@ final class UninstallerViewModel: ObservableObject {
 
 struct UninstallerView: View {
     @ObservedObject var viewModel: UninstallerViewModel
-    let onBack: () -> Void
     @State private var showUninstallConfirm = false
     @State private var hoveredAppID: String?
     @State private var hoveredLeftoverID: String?
@@ -234,7 +234,7 @@ struct UninstallerView: View {
                 InlineStatusBanner(
                     message: msg,
                     kind: viewModel.bannerKind,
-                    autoDismissSeconds: viewModel.bannerKind == .warning ? 7.0 : 4.5,
+                    autoDismissSeconds: 8,
                     onDismiss: { viewModel.bannerMessage = nil }
                 )
             }
@@ -275,16 +275,15 @@ struct UninstallerView: View {
 
     private var topHeader: some View {
         ModuleHeaderView(
-            title: "应用强力卸载",
-            subtitle: "深度关联偏好设置、缓存与容器残留 · 支持废纸篓监听",
-            onBack: onBack
+            title: "应用卸载",
+            subtitle: "连同应用留下的设置、缓存和数据一起移到废纸篓"
         ) {
             Button {
                 viewModel.loadApps()
                 viewModel.refreshTrashedAlerts()
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.app(.body, weight: .medium))
                     .padding(6)
             }
             .buttonStyle(AppleSecondaryButtonStyle())
@@ -297,19 +296,19 @@ struct UninstallerView: View {
         let extraCount = max(0, viewModel.trashedAlerts.count - 1)
         return HStack(spacing: 10) {
             Image(systemName: "trash.circle.fill")
-                .font(.system(size: 18))
+                .font(.app(.title))
                 .foregroundColor(.orange)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text("废纸篓残留监听：检测到「\(alert.appName)」已被移入废纸篓")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.app(.body, weight: .semibold))
                         .lineLimit(1)
                     if extraCount > 0 {
                         ApplePillBadge(text: "另有 \(extraCount) 个应用", tint: .orange)
                     }
                 }
                 Text("发现 \(alert.leftovers.count) 项关联残留文件，共 \(ByteFormatter.formatBytes(alert.totalLeftoverBytes))")
-                    .font(.system(size: 11))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
             }
             Spacer()
@@ -317,7 +316,7 @@ struct UninstallerView: View {
                 viewModel.cleanTrashedAlert(alert)
             } label: {
                 Text(viewModel.isUninstalling ? "清理中..." : "一键清理残留")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.app(.caption, weight: .semibold))
                     .foregroundColor(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 5)
@@ -330,7 +329,7 @@ struct UninstallerView: View {
                 viewModel.dismissTrashedAlert(alert)
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.app(.caption2, weight: .semibold))
                     .foregroundColor(.secondary)
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
@@ -352,17 +351,17 @@ struct UninstallerView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11.5))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                 TextField("搜索已安装应用...", text: $viewModel.searchText)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12.5))
+                    .font(.app(.body))
                 if !viewModel.searchText.isEmpty {
                     Button {
                         viewModel.searchText = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
+                            .font(.app(.caption))
                             .foregroundColor(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -380,12 +379,12 @@ struct UninstallerView: View {
                 Spacer()
                 ProgressView("正在扫描应用程序...")
                     .controlSize(.small)
-                    .font(.system(size: 12))
+                    .font(.app(.body))
                 Spacer()
             } else if viewModel.filteredApps.isEmpty {
                 Spacer()
                 Text("未找到匹配的第三方应用")
-                    .font(.system(size: 12))
+                    .font(.app(.body))
                     .foregroundColor(.secondary)
                 Spacer()
             } else {
@@ -419,7 +418,7 @@ struct UninstallerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Text(app.name)
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.app(.body, weight: .medium))
                             .foregroundColor(.primary)
                             .lineLimit(1)
                         if app.isRunning {
@@ -430,7 +429,7 @@ struct UninstallerView: View {
                         }
                     }
                     Text(ByteFormatter.formatBytes(app.bundleSizeBytes))
-                        .font(.system(size: 11, design: .rounded))
+                        .font(.app(.caption, design: .rounded))
                         .monospacedDigit()
                         .foregroundColor(.secondary)
                 }
@@ -466,7 +465,7 @@ struct UninstallerView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 8) {
                                 Text(app.name)
-                                    .font(.system(size: 16, weight: .semibold))
+                                    .font(.app(.headline, weight: .semibold))
                                 if let ver = app.version {
                                     ApplePillBadge(text: "v\(ver)", tint: .secondary)
                                 }
@@ -475,7 +474,7 @@ struct UninstallerView: View {
                                 }
                             }
                             Text(app.bundleIdentifier ?? app.bundlePath)
-                                .font(.system(size: 11.5))
+                                .font(.app(.caption))
                                 .foregroundColor(.secondary)
                                 .lineLimit(1)
                         }
@@ -486,7 +485,7 @@ struct UninstallerView: View {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.bundlePath)])
                         } label: {
                             Image(systemName: "folder")
-                                .font(.system(size: 12))
+                                .font(.app(.body))
                                 .padding(7)
                         }
                         .buttonStyle(AppleSecondaryButtonStyle())
@@ -501,7 +500,7 @@ struct UninstallerView: View {
                         Spacer()
                         ProgressView("正在关联扫描偏好设置、缓存与沙盒容器...")
                             .controlSize(.small)
-                            .font(.system(size: 12))
+                            .font(.app(.body))
                         Spacer()
                     } else {
                         ScrollView {
@@ -515,15 +514,15 @@ struct UninstallerView: View {
                                         .frame(width: 18)
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text("\(app.name).app（应用本体）")
-                                            .font(.system(size: 12.5, weight: .medium))
+                                            .font(.app(.body, weight: .medium))
                                         Text(app.bundlePath)
-                                            .font(.system(size: 10.5))
+                                            .font(.app(.caption2))
                                             .foregroundColor(.secondary)
                                             .lineLimit(1)
                                     }
                                     Spacer()
                                     Text(ByteFormatter.formatBytes(app.bundleSizeBytes))
-                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        .font(.app(.body, weight: .semibold, design: .rounded))
                                         .monospacedDigit()
                                 }
                                 .padding(10)
@@ -534,11 +533,11 @@ struct UninstallerView: View {
 
                                 HStack {
                                     Text("关联残留文件（\(viewModel.leftovers.count) 项）")
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .font(.app(.body, weight: .semibold))
                                         .foregroundColor(.secondary)
                                     Spacer()
                                     Text("已选残留 \(ByteFormatter.formatBytes(viewModel.selectedLeftoverBytes))")
-                                        .font(.system(size: 11.5, design: .rounded))
+                                        .font(.app(.caption, design: .rounded))
                                         .monospacedDigit()
                                         .foregroundColor(.secondary)
                                 }
@@ -546,7 +545,7 @@ struct UninstallerView: View {
 
                                 if viewModel.leftovers.isEmpty {
                                     Text("未检测到该应用的独立残留文件，可直接卸载本体。")
-                                        .font(.system(size: 12))
+                                        .font(.app(.body))
                                         .foregroundColor(.secondary)
                                         .padding(.vertical, 12)
                                 } else {
@@ -565,10 +564,10 @@ struct UninstallerView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("预计释放 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))")
-                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .font(.app(.callout, weight: .bold, design: .rounded))
                                 .monospacedDigit()
                             Text("默认安全移至废纸篓，随时可还原")
-                                .font(.system(size: 10.5))
+                                .font(.app(.caption2))
                                 .foregroundColor(.secondary)
                         }
 
@@ -579,9 +578,9 @@ struct UninstallerView: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "trash")
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text(viewModel.isUninstalling ? "正在卸载..." : "强力卸载")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.app(.body, weight: .semibold))
+                                Text(viewModel.isUninstalling ? "正在卸载..." : "卸载")
+                                    .font(.app(.callout, weight: .semibold))
                             }
                             .padding(.horizontal, 18)
                             .padding(.vertical, 8)
@@ -601,7 +600,7 @@ struct UninstallerView: View {
                         .font(.system(size: 34))
                         .foregroundColor(.secondary.opacity(0.6))
                     Text("请在左侧选择要卸载的应用")
-                        .font(.system(size: 13))
+                        .font(.app(.callout))
                         .foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -617,14 +616,14 @@ struct UninstallerView: View {
             }
 
             Image(systemName: item.kind.iconName)
-                .font(.system(size: 12))
+                .font(.app(.body))
                 .foregroundColor(.secondary)
                 .frame(width: 18)
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(item.name)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.app(.body, weight: .medium))
                         .lineLimit(1)
                     ApplePillBadge(text: item.kind.displayName, tint: .secondary)
                     if item.requiresPrivileged {
@@ -632,7 +631,7 @@ struct UninstallerView: View {
                     }
                 }
                 Text(item.path)
-                    .font(.system(size: 10))
+                    .font(.app(.caption2))
                     .foregroundColor(.secondary.opacity(0.85))
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -641,7 +640,7 @@ struct UninstallerView: View {
             Spacer(minLength: 6)
 
             Text(ByteFormatter.formatBytes(item.sizeBytes))
-                .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                .font(.app(.caption, weight: .medium, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(.secondary)
 
@@ -649,7 +648,7 @@ struct UninstallerView: View {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
             } label: {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())

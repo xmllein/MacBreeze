@@ -124,6 +124,7 @@ MacBreeze/
 │   └── PrivilegedHelper/         # Process C: on-demand root XPC helper (quits after 30 s idle)
 ├── Core/
 │   ├── CoreKit/                  # Directory walker, path safety guard, byte formatter, shared settings
+│   ├── DesignKit/                # Shared SwiftUI type scale
 │   └── XPCKit/                   # Privileged helper XPC protocol and client
 ├── Modules/                      # 10 independent feature modules (*Kit), each with its own tests
 ├── Tests/                        # Per-module XCTest suites

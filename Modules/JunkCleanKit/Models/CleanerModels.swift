@@ -114,6 +114,10 @@ public struct CleanSummary: Sendable {
     public let privilegedUnavailable: Bool
     /// Paths of user-level items that could not be removed, for display.
     public let failedPaths: [String]
+    /// The user stopped the clean before it finished.
+    public let wasCancelled: Bool
+    /// Items left alone because the clean was stopped before reaching them.
+    public let notAttemptedCount: Int
 
     public init(
         freedBytes: UInt64,
@@ -122,7 +126,9 @@ public struct CleanSummary: Sendable {
         errors: [String],
         isDryRun: Bool = false,
         privilegedUnavailable: Bool = false,
-        failedPaths: [String] = []
+        failedPaths: [String] = [],
+        wasCancelled: Bool = false,
+        notAttemptedCount: Int = 0
     ) {
         self.freedBytes = freedBytes
         self.removedCount = removedCount
@@ -131,5 +137,39 @@ public struct CleanSummary: Sendable {
         self.isDryRun = isDryRun
         self.privilegedUnavailable = privilegedUnavailable
         self.failedPaths = failedPaths
+        self.wasCancelled = wasCancelled
+        self.notAttemptedCount = notAttemptedCount
+    }
+}
+
+/// Where a running clean is, for a progress bar.
+public struct CleanProgress: Sendable, Equatable {
+    public enum Phase: Sendable, Equatable {
+        /// Listing what each selected rule will remove; `total` is not known yet.
+        case preparing
+        /// Removing user-level items one by one.
+        case removing
+        /// Waiting for the privileged helper to remove system-level items in one batch.
+        case removingSystemItems
+    }
+
+    public let phase: Phase
+    public let completed: Int
+    public let total: Int
+    /// Rule name while preparing, otherwise the path just handled (empty for the system batch).
+    public let currentItem: String
+    public let freedBytes: UInt64
+
+    public init(phase: Phase, completed: Int, total: Int, currentItem: String, freedBytes: UInt64) {
+        self.phase = phase
+        self.completed = completed
+        self.total = total
+        self.currentItem = currentItem
+        self.freedBytes = freedBytes
+    }
+
+    public var fraction: Double? {
+        guard phase != .preparing, total > 0 else { return nil }
+        return min(1, Double(completed) / Double(total))
     }
 }

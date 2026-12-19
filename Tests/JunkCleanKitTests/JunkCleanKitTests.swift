@@ -190,4 +190,107 @@ final class JunkCleanKitTests: XCTestCase {
         let estimatedWithExclude = await JunkScanner().quickEstimateBytes(rules: [parentWithExclude, childRule])
         XCTAssertEqual(estimatedWithExclude, expected)
     }
+
+    func testExcludedItemIsKeptAndMatchesListedItems() async throws {
+        let root = try makeTempDir("exclude")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let big = root.appendingPathComponent("big/cache.bin")
+        let keep = root.appendingPathComponent("keep/cache.bin")
+        let loose = root.appendingPathComponent("loose.tmp")
+        try write(big, bytes: 64 * 1024)
+        try write(keep, bytes: 16 * 1024)
+        try write(loose, bytes: 4096)
+
+        let result = await scanSelected(makeRule(path: root.path))
+        let items = JunkCleaner.itemsToRemove(for: result.rule)
+        XCTAssertEqual(items.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["big", "keep", "loose.tmp"])
+
+        let keepPath = try XCTUnwrap(items.first { $0.path.hasSuffix("/keep") }).path
+        let summary = await JunkCleaner().clean(results: [result], excludedPaths: [keepPath])
+
+        let fm = FileManager.default
+        XCTAssertTrue(fm.fileExists(atPath: keep.path))
+        XCTAssertFalse(fm.fileExists(atPath: big.path))
+        XCTAssertFalse(fm.fileExists(atPath: loose.path))
+        XCTAssertEqual(summary.removedCount, 2)
+        XCTAssertFalse(summary.wasCancelled)
+    }
+
+    func testCleanReportsProgressForEveryItem() async throws {
+        let root = try makeTempDir("progress")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        for index in 0..<5 {
+            try write(root.appendingPathComponent("item_\(index)/cache.bin"), bytes: 1024)
+        }
+
+        let result = await scanSelected(makeRule(path: root.path))
+        let recorder = ProgressRecorder()
+        _ = await JunkCleaner().clean(results: [result]) { recorder.append($0) }
+
+        let removing = recorder.events.filter { $0.phase == .removing }
+        XCTAssertEqual(removing.map(\.completed), [1, 2, 3, 4, 5])
+        XCTAssertEqual(removing.last?.total, 5)
+        XCTAssertEqual(removing.last?.fraction, 1)
+        XCTAssertTrue(recorder.events.contains { $0.phase == .preparing })
+    }
+
+    func testItemKeptInOneRuleSurvivesOverlappingRule() async throws {
+        let root = try makeTempDir("overlap")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let kept = root.appendingPathComponent("com.example.app/keep.db")
+        let removed = root.appendingPathComponent("com.example.app/cache.bin")
+        let other = root.appendingPathComponent("com.other.app/cache.bin")
+        for url in [kept, removed, other] { try write(url) }
+
+        // One rule covers the whole folder, another only the app's subfolder.
+        let parentResult = await scanSelected(makeRule(path: root.path))
+        let appResult = await scanSelected(makeRule(path: root.appendingPathComponent("com.example.app").path))
+        let keptPath = try XCTUnwrap(JunkCleaner.itemsToRemove(for: appResult.rule).first { $0.path.hasSuffix("/keep.db") }).path
+
+        _ = await JunkCleaner().clean(results: [parentResult, appResult], excludedPaths: [keptPath])
+
+        let fm = FileManager.default
+        XCTAssertTrue(fm.fileExists(atPath: kept.path))
+        XCTAssertFalse(fm.fileExists(atPath: removed.path))
+        XCTAssertFalse(fm.fileExists(atPath: other.path))
+    }
+
+    func testCancelledCleanRemovesNothingNotYetReached() async throws {
+        let root = try makeTempDir("cancel")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let file = root.appendingPathComponent("item/cache.bin")
+        try write(file)
+        let result = await scanSelected(makeRule(path: root.path))
+
+        // Cancel from inside the task so it is already cancelled when the clean starts.
+        let summary = await Task { () -> CleanSummary in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await JunkCleaner().clean(results: [result])
+        }.value
+
+        XCTAssertTrue(summary.wasCancelled)
+        XCTAssertEqual(summary.removedCount, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+    }
+}
+
+private final class ProgressRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [CleanProgress] = []
+
+    func append(_ progress: CleanProgress) {
+        lock.lock()
+        storage.append(progress)
+        lock.unlock()
+    }
+
+    var events: [CleanProgress] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
 }

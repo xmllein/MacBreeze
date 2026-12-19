@@ -159,6 +159,10 @@ private struct ToggleSidebarEnvironmentKey: EnvironmentKey {
     static let defaultValue: (@MainActor @Sendable () -> Void)? = nil
 }
 
+private struct GoBackEnvironmentKey: EnvironmentKey {
+    static let defaultValue: (@MainActor @Sendable () -> Void)? = nil
+}
+
 extension EnvironmentValues {
     var isSidebarVisible: Bool {
         get { self[SidebarVisibleEnvironmentKey.self] }
@@ -168,5 +172,11 @@ extension EnvironmentValues {
     var toggleSidebarAction: (@MainActor @Sendable () -> Void)? {
         get { self[ToggleSidebarEnvironmentKey.self] }
         set { self[ToggleSidebarEnvironmentKey.self] = newValue }
+    }
+
+    /// Returns to the previous page; nil when there is none.
+    var goBackAction: (@MainActor @Sendable () -> Void)? {
+        get { self[GoBackEnvironmentKey.self] }
+        set { self[GoBackEnvironmentKey.self] = newValue }
     }
 }

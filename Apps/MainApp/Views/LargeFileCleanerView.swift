@@ -1,5 +1,6 @@
 import AppKit
 import CoreKit
+import DesignKit
 import LargeFileKit
 import SwiftUI
 
@@ -26,6 +27,8 @@ enum LargeFileThreshold: UInt64, CaseIterable, Identifiable {
 @MainActor
 final class LargeFileCleanerViewModel: ObservableObject {
     @Published var threshold: LargeFileThreshold = .mb50
+    /// A folder the user picked instead of the default user folders.
+    @Published var customRootPath: String?
     @Published var selectedCategory: LargeFileCategory? = nil
     @Published var sortByDate = false
     @Published var isScanning = false
@@ -33,6 +36,8 @@ final class LargeFileCleanerViewModel: ObservableObject {
     @Published var scannedFiles = 0
     @Published var foundCount = 0
     @Published private(set) var wasCancelled = false
+    /// False until the user starts the first scan; the page waits for them instead of scanning on open.
+    @Published private(set) var hasStarted = false
     @Published var items: [LargeFileItem] = []
     @Published var isTrashing = false
     @Published var bannerMessage: String?
@@ -58,12 +63,44 @@ final class LargeFileCleanerViewModel: ObservableObject {
         items.filter(\.isSelected).count
     }
 
+    /// Selected files the current category filter hides. They are still moved to the Trash with
+    /// the rest, so the page has to say they exist.
+    var hiddenSelectedItems: [LargeFileItem] {
+        guard let cat = selectedCategory else { return [] }
+        return items.filter { $0.isSelected && $0.category != cat }
+    }
+
     var totalBytes: UInt64 {
         items.reduce(0) { $0 &+ $1.sizeBytes }
     }
 
+    var scanScopeLabel: String {
+        if let custom = customRootPath {
+            return (custom as NSString).lastPathComponent
+        }
+        return "常用用户目录"
+    }
+
+    func pickCustomFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "选择扫描目录"
+        if panel.runModal() == .OK, let url = panel.url {
+            customRootPath = url.path
+            startScan()
+        }
+    }
+
+    func resetToDefaultFolders() {
+        customRootPath = nil
+        startScan()
+    }
+
     func startScan() {
         scanTask?.cancel()
+        hasStarted = true
         isScanning = true
         currentScanPath = "正在扫描用户文件夹..."
         scannedFiles = 0
@@ -75,8 +112,9 @@ final class LargeFileCleanerViewModel: ObservableObject {
 
         let scanThreshold = threshold
         let scanner = LargeFileScanner(minSizeBytes: scanThreshold.rawValue)
+        let directories = customRootPath.map { [$0] }
         scanTask = Task {
-            for await progress in scanner.scan() {
+            for await progress in scanner.scan(directories: directories) {
                 if Task.isCancelled { break }
                 self.currentScanPath = progress.currentPath
                 self.scannedFiles = progress.scannedFiles
@@ -100,6 +138,8 @@ final class LargeFileCleanerViewModel: ObservableObject {
     /// Raising the threshold narrows the current list and keeps the selection; lowering it
     /// needs files the last scan skipped, so it scans again.
     func thresholdChanged() {
+        // Before the first scan the picker only sets the threshold that scan will use.
+        guard hasStarted else { return }
         if !isScanning, let listed = listedThreshold, threshold.rawValue >= listed.rawValue {
             items.removeAll { $0.sizeBytes < threshold.rawValue }
             listedThreshold = threshold
@@ -145,7 +185,6 @@ final class LargeFileCleanerViewModel: ObservableObject {
 
 struct LargeFileCleanerView: View {
     @ObservedObject var viewModel: LargeFileCleanerViewModel
-    let onBack: () -> Void
     @State private var showTrashConfirm = false
     @State private var hoveredItemID: String?
 
@@ -166,7 +205,7 @@ struct LargeFileCleanerView: View {
                 InlineStatusBanner(
                     message: msg,
                     kind: viewModel.bannerKind,
-                    autoDismissSeconds: viewModel.bannerKind == .warning ? 7.0 : 4.5,
+                    autoDismissSeconds: 8,
                     onDismiss: { viewModel.bannerMessage = nil }
                 )
             }
@@ -175,17 +214,22 @@ struct LargeFileCleanerView: View {
                 scanningView
             } else if viewModel.wasCancelled {
                 ScanCancelledView(onRescan: { viewModel.startScan() })
+            } else if !viewModel.hasStarted {
+                ScanStartView(
+                    icon: "folder.badge.gearshape",
+                    title: "查找 ≥ \(viewModel.threshold.label) 的大文件",
+                    detail: "找出占用空间较多的文件，按类型分组列出。不会自动勾选任何文件，选中的文件会移到废纸篓，可以恢复。",
+                    folders: ["下载", "桌面", "文稿", "影片", "音乐", "图片"],
+                    onStart: { viewModel.startScan() },
+                    onChooseFolder: { viewModel.pickCustomFolder() }
+                )
             } else {
                 filterBar
+                hiddenSelectionNotice
                 Divider().opacity(0.45)
                 fileList
                 Divider().opacity(0.55)
                 bottomBar
-            }
-        }
-        .onAppear {
-            if viewModel.items.isEmpty && !viewModel.isScanning && !viewModel.wasCancelled {
-                viewModel.startScan()
             }
         }
         .confirmationDialog(
@@ -198,15 +242,23 @@ struct LargeFileCleanerView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("预计释放 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。文件将安全移至废纸篓，不会直接永久销毁。")
+            Text(trashConfirmMessage)
         }
+    }
+
+    private var trashConfirmMessage: String {
+        var text = "预计释放 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。文件会移到废纸篓，可以从废纸篓恢复。"
+        let hidden = viewModel.hiddenSelectedItems.count
+        if hidden > 0 {
+            text += "\n\n其中 \(hidden) 个文件不在当前显示的分类里。"
+        }
+        return text
     }
 
     private var topHeader: some View {
         ModuleHeaderView(
             title: "大文件清理",
-            subtitle: "扫描下载、桌面、文稿与媒体目录中的闲置大文件",
-            onBack: onBack
+            subtitle: "找出下载、桌面、文稿和媒体文件夹里占空间多的文件"
         ) {
             Picker("阈值", selection: $viewModel.threshold) {
                 ForEach(LargeFileThreshold.allCases) { t in
@@ -220,10 +272,33 @@ struct LargeFileCleanerView: View {
             }
 
             Button {
+                viewModel.pickCustomFolder()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "folder").font(.app(.caption))
+                    Text(viewModel.scanScopeLabel).font(.app(.caption, weight: .medium))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+            }
+            .buttonStyle(AppleSecondaryButtonStyle())
+            .disabled(viewModel.isScanning)
+            .help("选择要扫描的文件夹")
+
+            if viewModel.customRootPath != nil {
+                Button("默认目录") {
+                    viewModel.resetToDefaultFolders()
+                }
+                .font(.app(.caption, weight: .medium))
+                .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 10, verticalPadding: 5))
+                .disabled(viewModel.isScanning)
+            }
+
+            Button {
                 viewModel.startScan()
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.app(.body, weight: .medium))
                     .padding(6)
             }
             .buttonStyle(AppleSecondaryButtonStyle())
@@ -237,13 +312,13 @@ struct LargeFileCleanerView: View {
             Spacer()
             LivelyScanRadarOrb(isScanning: true, isClean: false)
             Text("正在检索 ≥ \(viewModel.threshold.label) 的大文件...")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.app(.headline, weight: .semibold))
             Text("已检查 \(viewModel.scannedFiles) 个文件 · 已找到 \(viewModel.foundCount) 个大文件")
-                .font(.system(size: 12.5, design: .rounded))
+                .font(.app(.body, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(.accentColor)
             Text(viewModel.currentScanPath)
-                .font(.system(size: 11))
+                .font(.app(.caption))
                 .foregroundColor(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -252,7 +327,7 @@ struct LargeFileCleanerView: View {
             Button("取消扫描") {
                 viewModel.cancelScan()
             }
-            .font(.system(size: 12.5, weight: .medium))
+            .font(.app(.body, weight: .medium))
             .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 16, verticalPadding: 7))
             .padding(.top, 4)
             Spacer()
@@ -265,7 +340,7 @@ struct LargeFileCleanerView: View {
             categoryChip(nil, title: "全部 (\(viewModel.items.count))")
             ForEach(LargeFileCategory.allCases, id: \.self) { cat in
                 let count = viewModel.items.filter { $0.category == cat }.count
-                if count > 0 {
+                if count > 0 || viewModel.selectedCategory == cat {
                     categoryChip(cat, title: "\(cat.displayName) (\(count))")
                 }
             }
@@ -276,9 +351,9 @@ struct LargeFileCleanerView: View {
                 viewModel.sortByDate.toggle()
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "arrow.up.arrow.down").font(.system(size: 10))
+                    Image(systemName: "arrow.up.arrow.down").font(.app(.caption2))
                     Text(viewModel.sortByDate ? "按最早修改" : "按体积排序")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.app(.caption, weight: .medium))
                 }
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 9)
@@ -291,13 +366,40 @@ struct LargeFileCleanerView: View {
         .padding(.vertical, 9)
     }
 
+    /// Tells the user that files they selected under another category will be trashed too.
+    @ViewBuilder
+    private var hiddenSelectionNotice: some View {
+        let hidden = viewModel.hiddenSelectedItems
+        let hiddenBytes: UInt64 = hidden.reduce(0) { $0 &+ $1.sizeBytes }
+        if !hidden.isEmpty {
+            HStack(spacing: 8) {
+                Image(systemName: "eye.slash")
+                    .font(.app(.caption))
+                    .foregroundColor(.orange)
+                Text("另有 \(hidden.count) 个已选文件（\(ByteFormatter.formatBytes(hiddenBytes))）不在当前分类里，也会一起移到废纸篓。")
+                    .font(.app(.caption))
+                    .foregroundColor(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button("显示全部") {
+                    viewModel.selectedCategory = nil
+                }
+                .font(.app(.caption, weight: .medium))
+                .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 10, verticalPadding: 4))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 7)
+            .background(Color.orange.opacity(0.08))
+        }
+    }
+
     private func categoryChip(_ cat: LargeFileCategory?, title: String) -> some View {
         let isSelected = viewModel.selectedCategory == cat
         return Button {
             viewModel.selectedCategory = cat
         } label: {
             Text(title)
-                .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                .font(.app(.caption, weight: isSelected ? .semibold : .medium))
                 .foregroundColor(isSelected ? .accentColor : .secondary)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)
@@ -317,7 +419,7 @@ struct LargeFileCleanerView: View {
                         .font(.system(size: 32))
                         .foregroundColor(.green.opacity(0.85))
                     Text("未发现大于 \(viewModel.threshold.label) 的闲置文件")
-                        .font(.system(size: 13.5, weight: .medium))
+                        .font(.app(.callout, weight: .medium))
                         .foregroundColor(.secondary)
                     Spacer()
                 }
@@ -344,19 +446,19 @@ struct LargeFileCleanerView: View {
             }
 
             Image(systemName: item.category.iconName)
-                .font(.system(size: 14))
+                .font(.app(.callout))
                 .foregroundColor(.accentColor)
                 .frame(width: 22)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(item.name)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.app(.body, weight: .medium))
                         .lineLimit(1)
                     ApplePillBadge(text: item.category.displayName, tint: .secondary)
                 }
                 Text(item.path)
-                    .font(.system(size: 10))
+                    .font(.app(.caption2))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -365,12 +467,12 @@ struct LargeFileCleanerView: View {
             Spacer(minLength: 8)
 
             Text(Self.dateFormatter.string(from: item.modifiedDate))
-                .font(.system(size: 11))
+                .font(.app(.caption))
                 .foregroundColor(.secondary)
                 .frame(width: 86, alignment: .trailing)
 
             Text(ByteFormatter.formatBytes(item.sizeBytes))
-                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                .font(.app(.body, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .frame(width: 78, alignment: .trailing)
 
@@ -378,7 +480,7 @@ struct LargeFileCleanerView: View {
                 QuickLookCoordinator.shared.preview(path: item.path)
             } label: {
                 Image(systemName: "eye")
-                    .font(.system(size: 11.5))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
@@ -391,7 +493,7 @@ struct LargeFileCleanerView: View {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
             } label: {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11.5))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
@@ -429,10 +531,10 @@ struct LargeFileCleanerView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("共发现 \(viewModel.items.count) 个大文件 · 总计 \(ByteFormatter.formatBytes(viewModel.totalBytes))")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.app(.body, weight: .medium))
                     .foregroundColor(.primary)
                 Text("默认不自动勾选 · 悬停按空格键可快速预览，右键支持更多操作")
-                    .font(.system(size: 10.5))
+                    .font(.app(.caption2))
                     .foregroundColor(.secondary)
             }
 
@@ -442,7 +544,7 @@ struct LargeFileCleanerView: View {
                 Button("取消选择") {
                     viewModel.deselectAll()
                 }
-                .font(.system(size: 12, weight: .medium))
+                .font(.app(.body, weight: .medium))
                 .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
                 .disabled(viewModel.isTrashing)
             }
@@ -452,7 +554,7 @@ struct LargeFileCleanerView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "trash")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.app(.body, weight: .semibold))
                     Text(
                         viewModel.isTrashing
                             ? "正在移至废纸篓..."
@@ -460,7 +562,7 @@ struct LargeFileCleanerView: View {
                                 ? "移至废纸篓 (\(ByteFormatter.formatBytes(viewModel.selectedBytes)))"
                                 : "请选择要清理的文件")
                     )
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.app(.body, weight: .semibold))
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
