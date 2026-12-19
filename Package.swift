@@ -105,6 +105,8 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("ImageIO"),
                 .linkedFramework("CoreGraphics"),
+                .linkedFramework("Photos"),
+                .linkedFramework("AppKit"),
             ]
         ),
         .target(

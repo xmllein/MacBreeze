@@ -56,7 +56,7 @@ Requires **macOS 13** or later. Releases built with an Apple Developer ID are si
 | **Uninstaller** | Lists installed apps and moves an app together with its preferences, caches, containers, and launch agents to the Trash. When you drag an app to the Trash yourself, the menu bar offers to clean up what it left behind. |
 | **Large Files** | Finds files over 50 MB, grouped by type, and moves the ones you pick to the Trash. |
 | **Duplicate Files** | Compares size, then a 4 KB head-and-tail hash, then a full SHA-256; keeps the newest, the oldest, or the copy with the shortest path. |
-| **Similar Photos** | Groups bursts and near-duplicates with an on-device 64-bit perceptual hash (dHash) and suggests the sharpest shot to keep. |
+| **Similar Photos** | Groups bursts and near-duplicates with an on-device 64-bit perceptual hash (dHash) and suggests the sharpest shot to keep. Scans image folders or the Photos library; library photos you delete go to its Recently Deleted album. |
 | **Space Analyzer** | Drill down the folder tree to see where the space went, and move folders to the Trash from there. |
 | **Startup Items** | Shows user and system launch agents and daemons; turn off or remove the user-level ones. |
 | **Privacy Guard** | Watches camera, microphone, and screen recording use in real time and points out the apps likely using them. |

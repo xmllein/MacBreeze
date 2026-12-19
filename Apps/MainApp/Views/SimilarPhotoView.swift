@@ -8,6 +8,16 @@ import SwiftUI
 @MainActor
 final class SimilarPhotoViewModel: ObservableObject {
     @Published var sensitivity: SimilaritySensitivity = .balanced
+    /// Where the next scan reads photos from.
+    @Published var scanSource: SimilarPhotoScanSource = .folders
+    /// Where the groups on screen came from, which decides how selected photos are removed:
+    /// files go to the Trash, library photos to the *最近删除* album of the *照片* app.
+    @Published private(set) var resultSource: SimilarPhotoScanSource = .folders
+    @Published private(set) var libraryAccess: PhotoLibraryAccessState = .notDetermined
+    /// True when the last library scan could not start because MacBreeze may not read the library.
+    @Published private(set) var libraryAccessBlocked = false
+    /// The banner text that comes with an *打开系统设置* button (limited library access).
+    @Published private(set) var settingsBannerMessage: String?
     @Published var customRootPath: String?
     @Published var isScanning = false
     @Published var currentScanPath = ""
@@ -41,6 +51,11 @@ final class SimilarPhotoViewModel: ObservableObject {
         groups.reduce(0) { $0 &+ $1.reclaimableBytes }
     }
 
+    var isLibraryResult: Bool { resultSource == .photoLibrary }
+
+    /// How removing a photo is called in buttons and labels.
+    var removalVerb: String { isLibraryResult ? "删除" : "移至废纸篓" }
+
     var scanScopeLabel: String {
         if let custom = customRootPath {
             return (custom as NSString).lastPathComponent
@@ -69,28 +84,76 @@ final class SimilarPhotoViewModel: ObservableObject {
         scanTask?.cancel()
         hasStarted = true
         isScanning = true
-        currentScanPath = "正在扫描照片并计算离线感知哈希..."
         scannedPhotos = 0
         totalCandidates = 0
         wasCancelled = false
+        libraryAccessBlocked = false
         groups = []
+        groupsBeforeTrash = []
         bannerMessage = nil
+        settingsBannerMessage = nil
         trashUndo = nil
+        resultSource = scanSource
 
-        let roots = customRootPath.map { [$0] }
-        let scanner = SimilarPhotoScanner(scanRoots: roots, sensitivity: sensitivity)
-
-        scanTask = Task {
-            for await progress in scanner.scan() {
-                if Task.isCancelled { break }
-                self.currentScanPath = progress.currentPath
-                self.scannedPhotos = progress.scannedPhotos
-                self.totalCandidates = progress.totalCandidates
-                if progress.isFinished {
-                    self.groups = progress.groups
+        switch scanSource {
+        case .folders:
+            currentScanPath = "正在扫描照片并计算离线感知哈希..."
+            let roots = customRootPath.map { [$0] }
+            let scanner = SimilarPhotoScanner(scanRoots: roots, sensitivity: sensitivity)
+            scanTask = Task {
+                await self.consume(scanner.scan())
+            }
+        case .photoLibrary:
+            currentScanPath = "正在请求访问「照片」图库..."
+            let sensitivity = self.sensitivity
+            scanTask = Task {
+                // The first time, macOS asks the user here; later it returns their answer.
+                let access = await PhotoLibraryAccess.requestAccess()
+                if Task.isCancelled { return }
+                self.libraryAccess = access
+                guard access.canRead else {
                     self.isScanning = false
+                    self.libraryAccessBlocked = true
+                    return
+                }
+                self.currentScanPath = "正在读取「照片」图库..."
+                let scanner = PhotoLibrarySimilarScanner(source: PhotoKitLibrarySource(), sensitivity: sensitivity)
+                await self.consume(scanner.scan())
+                if access == .limited, !Task.isCancelled {
+                    let message = "你只允许 MacBreeze 访问部分照片，所以只比对了这些照片。要比对整个图库，请在系统设置中允许访问所有照片。"
+                    self.bannerKind = .info
+                    self.settingsBannerMessage = message
+                    self.bannerMessage = message
                 }
             }
+        }
+    }
+
+    private func consume(_ stream: AsyncStream<SimilarPhotoScanProgress>) async {
+        for await progress in stream {
+            if Task.isCancelled { break }
+            currentScanPath = progress.currentPath
+            scannedPhotos = progress.scannedPhotos
+            totalCandidates = progress.totalCandidates
+            if progress.isFinished {
+                groups = progress.groups
+                isScanning = false
+            }
+        }
+    }
+
+    /// Switches the scan source; once results or a start attempt exist, scans the new source.
+    func switchSource(to source: SimilarPhotoScanSource) {
+        guard source != scanSource else { return }
+        scanSource = source
+        if hasStarted {
+            startScan()
+        }
+    }
+
+    func openPhotoPrivacySettings() {
+        if let url = PhotoLibraryAccess.settingsURL {
+            NSWorkspace.shared.open(url)
         }
     }
 
@@ -107,6 +170,7 @@ final class SimilarPhotoViewModel: ObservableObject {
         else { return }
         if isLastKept(groupID: groupID, photoID: photoID) {
             bannerKind = .warning
+            settingsBannerMessage = nil
             bannerMessage = "每组相似照片至少要保留一张，请先把另一张改为保留再标记这一张。"
             return
         }
@@ -114,7 +178,7 @@ final class SimilarPhotoViewModel: ObservableObject {
     }
 
     /// True when `photoID` is the only photo still kept in its group, so marking it would
-    /// move the whole group to the Trash.
+    /// remove the whole group.
     func isLastKept(groupID: String, photoID: String) -> Bool {
         guard let group = groups.first(where: { $0.id == groupID }),
               let photo = group.photos.first(where: { $0.id == photoID }),
@@ -137,12 +201,62 @@ final class SimilarPhotoViewModel: ObservableObject {
         }
     }
 
-    func trashSelectedPhotos() {
-        // Never trash a whole group, even if a selection slipped past `togglePhotoSelection`.
+    /// Removes the selected photos: files go to the Trash, library photos to *最近删除*.
+    func removeSelectedPhotos() {
+        // Never remove a whole group, even if a selection slipped past `togglePhotoSelection`.
         let selected = groups
             .filter { $0.photos.contains { !$0.isSelected } }
             .flatMap { $0.photos.filter(\.isSelected) }
         guard !selected.isEmpty, !isTrashing else { return }
+        switch resultSource {
+        case .folders:
+            trash(selected)
+        case .photoLibrary:
+            deleteFromLibrary(selected)
+        }
+    }
+
+    /// Asks PhotoKit to delete library photos. macOS confirms once more; the photos go to the
+    /// *最近删除* album, not the Trash, so no Trash undo is offered.
+    private func deleteFromLibrary(_ selected: [SimilarPhotoItem]) {
+        isTrashing = true
+        trashUndo = nil
+        settingsBannerMessage = nil
+        Task {
+            let summary = await PhotoLibraryDeleter.delete(selected)
+            let gone = Set((summary.deletedIDs + summary.missingIDs).map { SimilarPhotoItem.libraryPathPrefix + $0 })
+            for idx in self.groups.indices {
+                self.groups[idx].photos.removeAll { gone.contains($0.id) }
+            }
+            self.groups.removeAll { $0.photos.count <= 1 }
+            self.isTrashing = false
+            let banner = Self.libraryDeleteBanner(summary)
+            self.bannerKind = banner.kind
+            self.bannerMessage = banner.message
+        }
+    }
+
+    static func libraryDeleteBanner(_ summary: PhotoLibraryDeleteSummary) -> (message: String, kind: StatusBannerKind) {
+        let missingNote = summary.missingIDs.isEmpty ? "" : "另有 \(summary.missingIDs.count) 张已不在图库中，已从列表移除。"
+        switch summary.outcome {
+        case .cancelled:
+            return ("已取消删除，照片没有改动。", .info)
+        case let .failed(message):
+            return ("未能删除照片：\(message)", .error)
+        case .deleted:
+            guard !summary.deletedIDs.isEmpty else {
+                return ("所选照片已不在「照片」图库中，已从列表移除。", .warning)
+            }
+            var text = "已将 \(summary.deletedIDs.count) 张照片移到「照片」App 的「最近删除」相簿，30 天内可在那里恢复。"
+            if summary.deletedBytes > 0 {
+                text += "约 \(ByteFormatter.formatBytes(summary.deletedBytes)) 空间要等系统彻底删除后才会释放。"
+            }
+            text += missingNote
+            return (text, .success)
+        }
+    }
+
+    private func trash(_ selected: [SimilarPhotoItem]) {
         isTrashing = true
         groupsBeforeTrash = groups
         Task.detached(priority: .userInitiated) {
@@ -174,7 +288,7 @@ final class SimilarPhotoViewModel: ObservableObject {
     /// Puts the last batch back where it was and shows those files in their groups again,
     /// unselected. Selections made since then are kept.
     func undoLastTrash() {
-        guard let offer = trashUndo, !isRestoring else { return }
+        guard let offer = trashUndo, !isRestoring, !isLibraryResult else { return }
         isRestoring = true
         let trashed = offer.items
         Task.detached(priority: .userInitiated) {
@@ -238,12 +352,7 @@ struct SimilarPhotoView: View {
                     message: msg,
                     kind: viewModel.bannerKind,
                     autoDismissSeconds: 8,
-                    actions: TrashUndoOffer.bannerActions(
-                        for: viewModel.trashUndo,
-                        message: msg,
-                        isRestoring: viewModel.isRestoring,
-                        onUndo: { viewModel.undoLastTrash() }
-                    ),
+                    actions: bannerActions(for: msg),
                     onDismiss: { viewModel.bannerMessage = nil }
                 )
             }
@@ -252,15 +361,15 @@ struct SimilarPhotoView: View {
                 scanningView
             } else if viewModel.wasCancelled {
                 ScanCancelledView(onRescan: { viewModel.startScan() })
-            } else if !viewModel.hasStarted {
-                ScanStartView(
-                    icon: "photo.on.rectangle.angled",
-                    title: "查找连拍和相似的照片",
-                    detail: "在本机比对照片画面，把相似的照片归为一组，并推荐最清晰的一张保留。每组至少保留一张，选中的照片会移到废纸篓，可以恢复。\n\n只比对文件夹里的图片文件，不包括「照片」App 图库里的照片：那些照片请在「照片」App 里整理。",
-                    folders: ["图片", "桌面", "下载"],
-                    onStart: { viewModel.startScan() },
-                    onChooseFolder: { viewModel.pickCustomFolder() }
+            } else if viewModel.libraryAccessBlocked {
+                PhotoLibraryAccessBlockedView(
+                    state: viewModel.libraryAccess,
+                    onOpenSettings: { viewModel.openPhotoPrivacySettings() },
+                    onRetry: { viewModel.startScan() },
+                    onScanFolders: { viewModel.switchSource(to: .folders) }
                 )
+            } else if !viewModel.hasStarted {
+                startPage
             } else {
                 toolbarRow
                 Divider().opacity(0.45)
@@ -278,17 +387,77 @@ struct SimilarPhotoView: View {
             )
         }
         .confirmationDialog(
-            "确认将 \(viewModel.selectedCount) 张相似照片移至废纸篓？",
+            viewModel.isLibraryResult
+                ? "确认删除 \(viewModel.selectedCount) 张相似照片？"
+                : "确认将 \(viewModel.selectedCount) 张相似照片移至废纸篓？",
             isPresented: $showTrashConfirm,
             titleVisibility: .visible
         ) {
-            Button("移至废纸篓（可恢复）", role: .destructive) {
-                viewModel.trashSelectedPhotos()
+            Button(viewModel.isLibraryResult ? "删除（移到「最近删除」）" : "移至废纸篓（可恢复）", role: .destructive) {
+                viewModel.removeSelectedPhotos()
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("预计释放 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。每组至少保留一张，移除的照片可在废纸篓中恢复。")
+            Text(confirmationMessage)
         }
+    }
+
+    private var confirmationMessage: String {
+        if viewModel.isLibraryResult {
+            var text = "照片会移到「照片」App 的「最近删除」相簿，不是废纸篓。30 天内可在「最近删除」中恢复，之后系统才会彻底删除"
+            let bytes = viewModel.selectedBytes
+            text += bytes > 0 ? "并释放约 \(ByteFormatter.formatBytes(bytes))。" : "。"
+            text += "如果开启了 iCloud 照片，你其他设备上的这些照片也会删除。每组至少保留一张。确认后 macOS 还会再问你一次。"
+            return text
+        }
+        return "预计释放 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。每组至少保留一张，移除的照片可在废纸篓中恢复。"
+    }
+
+    private func bannerActions(for message: String) -> [BannerAction] {
+        var actions = TrashUndoOffer.bannerActions(
+            for: viewModel.trashUndo,
+            message: message,
+            isRestoring: viewModel.isRestoring,
+            onUndo: { viewModel.undoLastTrash() }
+        )
+        if viewModel.settingsBannerMessage == message {
+            actions.append(BannerAction(title: "打开系统设置", action: { viewModel.openPhotoPrivacySettings() }))
+        }
+        return actions
+    }
+
+    private var startPage: some View {
+        let isLibrary = viewModel.scanSource == .photoLibrary
+        let common = "在本机比对照片画面，把相似的照片归为一组，并推荐最清晰的一张保留。每组至少保留一张。"
+        let detail = isLibrary
+            ? common + "\n\n比对「照片」App 图库里的照片。删除的照片会移到「照片」App 的「最近删除」相簿，30 天内可在那里恢复，不会进废纸篓。"
+            : common + "\n\n比对文件夹里的图片文件。选中的照片会移到废纸篓，可以恢复。"
+        var chooseFolder: (() -> Void)?
+        if !isLibrary {
+            chooseFolder = { viewModel.pickCustomFolder() }
+        }
+        return ScanStartView(
+            icon: isLibrary ? "photo.stack" : "photo.on.rectangle.angled",
+            title: "查找连拍和相似的照片",
+            detail: detail,
+            folders: isLibrary ? [] : ["图片", "桌面", "下载"],
+            onStart: { viewModel.startScan() },
+            onChooseFolder: chooseFolder,
+            accessory: AnyView(
+                Picker("扫描来源", selection: $viewModel.scanSource) {
+                    ForEach(SimilarPhotoScanSource.allCases) { source in
+                        Text(source.title).tag(source)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 240)
+                .accessibilityLabel("扫描来源")
+            ),
+            note: isLibrary
+                ? "第一次扫描时，macOS 会询问是否允许 MacBreeze 访问「照片」。照片只在这台 Mac 上比对，不会上传；扫描不会改动照片，删除前都会先请你确认。"
+                : nil
+        )
     }
 
     private var topHeader: some View {
@@ -296,19 +465,38 @@ struct SimilarPhotoView: View {
             title: "相似照片清理",
             subtitle: "找出连拍和相似的照片，推荐保留最清晰的一张"
         ) {
-            Button {
-                viewModel.pickCustomFolder()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "folder").font(.app(.caption))
-                    Text(viewModel.scanScopeLabel).font(.app(.caption, weight: .medium))
+            if viewModel.hasStarted {
+                Picker("扫描来源", selection: Binding(
+                    get: { viewModel.scanSource },
+                    set: { viewModel.switchSource(to: $0) }
+                )) {
+                    ForEach(SimilarPhotoScanSource.allCases) { source in
+                        Text(source.title).tag(source)
+                    }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 200)
+                .disabled(viewModel.isScanning || viewModel.isTrashing)
+                .help("扫描来源")
+                .accessibilityLabel("扫描来源")
             }
-            .buttonStyle(AppleSecondaryButtonStyle())
 
-            if viewModel.customRootPath != nil {
+            if viewModel.scanSource == .folders {
+                Button {
+                    viewModel.pickCustomFolder()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "folder").font(.app(.caption))
+                        Text(viewModel.scanScopeLabel).font(.app(.caption, weight: .medium))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                }
+                .buttonStyle(AppleSecondaryButtonStyle())
+            }
+
+            if viewModel.scanSource == .folders, viewModel.customRootPath != nil {
                 Button("默认目录") {
                     viewModel.resetToDefaultFolders()
                 }
@@ -401,12 +589,18 @@ struct SimilarPhotoView: View {
                         .foregroundStyle(ApplePalette.mintGradient)
                     Text("未发现相似照片")
                         .font(.app(.headline, weight: .semibold))
-                    Text("可尝试切换为「宽松」灵敏度，或选择包含连拍照片的文件夹。")
-                        .font(.app(.body))
-                        .foregroundColor(.secondary)
-                    Text("「照片」App 图库里的照片不在扫描范围内。")
+                    Text(
+                        viewModel.isLibraryResult
+                            ? "可尝试切换为「宽松」灵敏度。"
+                            : "可尝试切换为「宽松」灵敏度，或选择包含连拍照片的文件夹。"
+                    )
+                    .font(.app(.body))
+                    .foregroundColor(.secondary)
+                    Text(emptyStateFootnote)
                         .font(.app(.caption))
                         .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 440)
                     Spacer()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -433,6 +627,16 @@ struct SimilarPhotoView: View {
                 )
             }
         }
+    }
+
+    private var emptyStateFootnote: String {
+        guard viewModel.isLibraryResult else {
+            return "照片在「照片」App 里？可以在右上角改为扫描「照片」图库。"
+        }
+        if viewModel.libraryAccess == .limited {
+            return "你只允许 MacBreeze 访问部分照片，只比对了这些照片。"
+        }
+        return "只比对「照片」图库中的照片；在这台 Mac 上没有预览的 iCloud 照片会被跳过。"
     }
 
     private func photoGroupCard(_ group: SimilarPhotoGroup) -> some View {
@@ -491,7 +695,7 @@ struct SimilarPhotoView: View {
     private func photoTile(groupID: String, photo: SimilarPhotoItem) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .topLeading) {
-                AsyncPhotoThumbnail(path: photo.path)
+                AsyncPhotoThumbnail(path: photo.path, libraryAssetID: photo.libraryAssetID)
                     .frame(width: 152, height: 108)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .opacity(photo.isSelected ? 0.7 : 1.0)
@@ -530,13 +734,15 @@ struct SimilarPhotoView: View {
                 viewModel.togglePhotoSelection(groupID: groupID, photoID: photo.id)
             }
             .onHover { hovering in
+                // Library photos are not files, so Quick Look has nothing to show for them.
+                guard !photo.isLibraryAsset else { return }
                 if hovering {
                     QuickLookCoordinator.shared.activePreviewPath = photo.path
                 } else if QuickLookCoordinator.shared.activePreviewPath == photo.path {
                     QuickLookCoordinator.shared.activePreviewPath = nil
                 }
             }
-            .fileContextMenu(path: photo.path)
+            .modifier(FileContextMenuIfFile(photo: photo))
 
             HStack(spacing: 4) {
                 Text(photo.fileName)
@@ -555,30 +761,32 @@ struct SimilarPhotoView: View {
                 .help("大图对比")
                 .accessibilityLabel("大图对比")
 
-                Button {
-                    QuickLookCoordinator.shared.preview(path: photo.path)
-                } label: {
-                    Image(systemName: "eye")
-                        .font(.app(.caption2))
-                        .foregroundColor(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("快速预览 (空格)")
-                .accessibilityLabel("快速预览")
+                if !photo.isLibraryAsset {
+                    Button {
+                        QuickLookCoordinator.shared.preview(path: photo.path)
+                    } label: {
+                        Image(systemName: "eye")
+                            .font(.app(.caption2))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("快速预览 (空格)")
+                    .accessibilityLabel("快速预览")
 
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: photo.path)])
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.app(.caption2))
-                        .foregroundColor(.secondary)
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: photo.path)])
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.app(.caption2))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("在访达中显示")
+                    .accessibilityLabel("在访达中显示")
                 }
-                .buttonStyle(.plain)
-                .help("在访达中显示")
-                .accessibilityLabel("在访达中显示")
             }
 
-            Text("\(photo.resolutionText) · \(ByteFormatter.formatBytes(photo.sizeBytes))")
+            Text("\(photo.resolutionText) · \(photo.sizeBytes > 0 ? ByteFormatter.formatBytes(photo.sizeBytes) : "大小未知")")
                 .font(.app(.caption2))
                 .monospacedDigit()
                 .foregroundColor(.secondary)
@@ -617,7 +825,7 @@ struct SimilarPhotoView: View {
             Button {
                 showTrashConfirm = true
             } label: {
-                Text(viewModel.isTrashing ? "正在处理..." : "移至废纸篓")
+                Text(viewModel.isTrashing ? "正在处理..." : (viewModel.isLibraryResult ? "删除所选照片" : "移至废纸篓"))
                     .font(.app(.callout, weight: .semibold))
                     .padding(.horizontal, 18)
                     .padding(.vertical, 8)
@@ -711,7 +919,7 @@ private struct PhotoGroupCompareSheet: View {
                             let isRight = photo.id == rightPhoto?.id
                             VStack(spacing: 4) {
                                 ZStack(alignment: .topTrailing) {
-                                    AsyncPhotoThumbnail(path: photo.path, maxPixelSize: 240)
+                                    AsyncPhotoThumbnail(path: photo.path, libraryAssetID: photo.libraryAssetID, maxPixelSize: 240)
                                         .frame(width: 96, height: 68)
                                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
@@ -764,9 +972,11 @@ private struct PhotoGroupCompareSheet: View {
                                     }
                                     rightPhotoID = photo.id
                                 }
-                                Divider()
-                                Button("快速预览 (空格)") {
-                                    QuickLookCoordinator.shared.preview(path: photo.path)
+                                if !photo.isLibraryAsset {
+                                    Divider()
+                                    Button("快速预览 (空格)") {
+                                        QuickLookCoordinator.shared.preview(path: photo.path)
+                                    }
                                 }
                             }
                         }
@@ -835,32 +1045,34 @@ private struct PhotoGroupCompareSheet: View {
                     ApplePillBadge(text: "更高分辨率", tint: .indigo)
                 }
                 Spacer()
-                Button {
-                    QuickLookCoordinator.shared.preview(path: photo.path)
-                } label: {
-                    Image(systemName: "eye")
-                        .font(.app(.caption))
-                        .foregroundColor(.secondary)
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(Color.primary.opacity(0.06)))
-                }
-                .buttonStyle(.plain)
-                .help("在系统 Quick Look 中放大查看")
+                if !photo.isLibraryAsset {
+                    Button {
+                        QuickLookCoordinator.shared.preview(path: photo.path)
+                    } label: {
+                        Image(systemName: "eye")
+                            .font(.app(.caption))
+                            .foregroundColor(.secondary)
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(Color.primary.opacity(0.06)))
+                    }
+                    .buttonStyle(.plain)
+                    .help("在系统 Quick Look 中放大查看")
 
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: photo.path)])
-                } label: {
-                    Image(systemName: "folder")
-                        .font(.app(.caption))
-                        .foregroundColor(.secondary)
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(Color.primary.opacity(0.06)))
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: photo.path)])
+                    } label: {
+                        Image(systemName: "folder")
+                            .font(.app(.caption))
+                            .foregroundColor(.secondary)
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(Color.primary.opacity(0.06)))
+                    }
+                    .buttonStyle(.plain)
+                    .help("在访达中显示")
                 }
-                .buttonStyle(.plain)
-                .help("在访达中显示")
             }
 
-            AsyncPhotoThumbnail(path: photo.path, maxPixelSize: 1200, contentMode: .fit)
+            AsyncPhotoThumbnail(path: photo.path, libraryAssetID: photo.libraryAssetID, maxPixelSize: 1200, contentMode: .fit)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.black.opacity(0.08))
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -880,14 +1092,14 @@ private struct PhotoGroupCompareSheet: View {
 
                 HStack(spacing: 10) {
                     Label(photo.resolutionText, systemImage: "aspectratio")
-                    Label(ByteFormatter.formatBytes(photo.sizeBytes), systemImage: "internaldrive")
+                    Label(photo.sizeBytes > 0 ? ByteFormatter.formatBytes(photo.sizeBytes) : "大小未知", systemImage: "internaldrive")
                     Label(String(format: "清晰度 %.0f", photo.sharpnessScore), systemImage: "sparkles")
                 }
                 .font(.app(.caption2, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(.secondary)
 
-                Text("修改时间：\(Self.dateFormatter.string(from: photo.modifiedDate))")
+                Text("\(photo.isLibraryAsset ? "拍摄时间" : "修改时间")：\(Self.dateFormatter.string(from: photo.modifiedDate))")
                     .font(.app(.caption2))
                     .foregroundColor(.secondary.opacity(0.85))
             }
@@ -900,8 +1112,8 @@ private struct PhotoGroupCompareSheet: View {
                         .font(.app(.callout))
                     Text(
                         photo.isSelected
-                            ? "已标记移至废纸篓（点击改为保留）"
-                            : (isLastKept ? "本组仅剩这一张保留，不能移除" : "当前保留（点击标记移至废纸篓）")
+                            ? "已标记\(viewModel.removalVerb)（点击改为保留）"
+                            : (isLastKept ? "本组仅剩这一张保留，不能移除" : "当前保留（点击标记\(viewModel.removalVerb)）")
                     )
                     .font(.app(.body, weight: .semibold))
                 }
@@ -937,6 +1149,8 @@ private struct PhotoGroupCompareSheet: View {
 
 private struct AsyncPhotoThumbnail: View {
     let path: String
+    /// Set for a photo of the *照片* app's library, which is loaded through PhotoKit.
+    var libraryAssetID: String?
     var maxPixelSize: Int = 320
     var contentMode: ContentMode = .fill
     @State private var image: NSImage?
@@ -957,6 +1171,12 @@ private struct AsyncPhotoThumbnail: View {
         .task(id: "\(path)#\(maxPixelSize)") {
             let targetPath = path
             let pixelLimit = maxPixelSize
+            if let assetID = libraryAssetID {
+                if let cg = await PhotoKitImageLoader.image(localIdentifier: assetID, maxPixelSize: pixelLimit) {
+                    self.image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                }
+                return
+            }
             let loadedCG: CGImage? = await Task.detached(priority: .utility) {
                 autoreleasepool {
                     let url = URL(fileURLWithPath: targetPath)
@@ -973,5 +1193,87 @@ private struct AsyncPhotoThumbnail: View {
                 self.image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
             }
         }
+    }
+}
+
+/// The file context menu (Quick Look, Finder…) for photos that are files; library photos have none.
+private struct FileContextMenuIfFile: ViewModifier {
+    let photo: SimilarPhotoItem
+
+    func body(content: Content) -> some View {
+        if photo.isLibraryAsset {
+            content
+        } else {
+            content.fileContextMenu(path: photo.path)
+        }
+    }
+}
+
+/// Shown when a library scan cannot read the *照片* app's library.
+private struct PhotoLibraryAccessBlockedView: View {
+    let state: PhotoLibraryAccessState
+    let onOpenSettings: () -> Void
+    let onRetry: () -> Void
+    let onScanFolders: () -> Void
+
+    private var title: String {
+        switch state {
+        case .restricted: return "这台 Mac 不允许访问「照片」"
+        case .missingUsageDescription: return "这个版本的 MacBreeze 无法访问「照片」"
+        default: return "MacBreeze 没有访问「照片」的权限"
+        }
+    }
+
+    private var detail: String {
+        switch state {
+        case .restricted:
+            return "描述文件或家长控制等设置禁止 App 访问「照片」图库，MacBreeze 无法更改这项设置。你仍可以扫描文件夹里的图片。"
+        case .missingUsageDescription:
+            return "直接从 .build 运行的 MacBreeze 不是完整的 App，macOS 不允许它访问「照片」。请打开 make bundle 生成的 MacBreeze.app 再扫描图库。"
+        default:
+            return "要比对「照片」图库里的照片，请打开「系统设置 → 隐私与安全性 → 照片」，允许 MacBreeze 访问，然后回到这里重新扫描。照片只在这台 Mac 上比对，不会上传。"
+        }
+    }
+
+    private var canFixInSettings: Bool {
+        state != .restricted && state != .missingUsageDescription
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Image(systemName: "lock.shield")
+                .font(.system(size: 34, weight: .regular))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(Color.orange)
+            Text(title)
+                .font(.app(.headline, weight: .semibold))
+            Text(detail)
+                .font(.app(.body))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 440)
+            HStack(spacing: 10) {
+                Button("改为扫描文件夹", action: onScanFolders)
+                    .font(.app(.body, weight: .medium))
+                    .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 14, verticalPadding: 7))
+                if canFixInSettings {
+                    Button("重新扫描", action: onRetry)
+                        .font(.app(.body, weight: .medium))
+                        .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 14, verticalPadding: 7))
+                    Button(action: onOpenSettings) {
+                        Text("打开系统设置")
+                            .font(.app(.body, weight: .semibold))
+                    }
+                    .buttonStyle(ApplePrimaryButtonStyle(horizontalPadding: 18, verticalPadding: 7))
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(.top, 6)
+            Spacer()
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

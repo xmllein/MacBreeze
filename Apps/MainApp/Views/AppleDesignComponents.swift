@@ -406,6 +406,10 @@ struct ScanStartView: View {
     var startTitle: String = "开始扫描"
     let onStart: () -> Void
     var onChooseFolder: (() -> Void)?
+    /// Shown under the description, for example a choice of what to scan.
+    var accessory: AnyView?
+    /// Replaces the note about folder access, for scans that read something other than folders.
+    var note: String?
 
     var body: some View {
         GeometryReader { geo in
@@ -435,6 +439,11 @@ struct ScanStartView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 440)
 
+            if let accessory {
+                accessory
+                    .padding(.top, 2)
+            }
+
             if !folders.isEmpty {
                 VStack(spacing: 8) {
                     Text("将读取这些位置")
@@ -459,7 +468,7 @@ struct ScanStartView: View {
                 .padding(.top, 2)
             }
 
-            Text("macOS 可能会询问是否允许 MacBreeze 访问这些文件夹；不允许的位置会被跳过。扫描只读取文件信息，不会改动文件，删除前都会先请你确认。")
+            Text(note ?? "macOS 可能会询问是否允许 MacBreeze 访问这些文件夹；不允许的位置会被跳过。扫描只读取文件信息，不会改动文件，删除前都会先请你确认。")
                 .font(.app(.caption))
                 .foregroundColor(.secondary.opacity(0.9))
                 .multilineTextAlignment(.center)

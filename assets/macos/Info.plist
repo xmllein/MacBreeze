@@ -28,6 +28,8 @@
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>MacBreeze 在本机比对「照片」图库里的照片，找出连拍和相似的照片。照片不会离开这台 Mac；只有你确认后才会删除所选照片，删除的照片会先移到「最近删除」相簿。</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 MacBreeze Contributors. MIT License.</string>
 </dict>
