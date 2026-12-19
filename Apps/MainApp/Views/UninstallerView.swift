@@ -7,6 +7,7 @@ import UninstallerKit
 enum AppSortOrder: String, CaseIterable, Identifiable {
     case name
     case size
+    case leastUsed
 
     var id: Self { self }
 
@@ -14,6 +15,31 @@ enum AppSortOrder: String, CaseIterable, Identifiable {
         switch self {
         case .name: return String(localized: "按名称")
         case .size: return String(localized: "按大小")
+        case .leastUsed: return String(localized: "闲置优先")
+        }
+    }
+}
+
+/// How the uninstaller talks about apps that are installed but hardly used.
+enum AppUsageWording {
+    /// "3 个月" / "3 months": the time since `date`, in its largest whole unit.
+    static func duration(since date: Date, now: Date = Date()) -> String {
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        formatter.maximumUnitCount = 1
+        formatter.allowedUnits = [.year, .month, .weekOfMonth, .day]
+        return formatter.string(from: date, to: max(date, now)) ?? ""
+    }
+
+    /// The short label shown next to an idle app in the list and in its header.
+    static func shortLabel(for status: AppUsageStatus) -> String? {
+        switch status {
+        case .neverOpened:
+            return String(localized: "从未打开")
+        case .dormant(let lastUsed):
+            return String(localized: "闲置 \(duration(since: lastUsed))")
+        case .recentlyInstalled, .active, .unknown:
+            return nil
         }
     }
 }
@@ -24,6 +50,11 @@ final class UninstallerViewModel: ObservableObject {
     /// Apps whose size has been measured. The list shows right away and sizes fill in.
     @Published var sizedAppIDs: Set<String> = []
     @Published var sortOrder: AppSortOrder = .name
+    /// How much each app is used, keyed by app id. Empty, or all unknown, when macOS keeps no
+    /// usable record (Spotlight off), so no app is ever wrongly called unused.
+    @Published var usageByID: [String: AppUsageStatus] = [:]
+    /// Lists only the apps that are installed but hardly used.
+    @Published var showIdleOnly = false
     @Published var searchText: String = ""
     @Published var selectedAppID: String?
     @Published var leftovers: [AppLeftoverItem] = []
@@ -48,15 +79,57 @@ final class UninstallerViewModel: ObservableObject {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    func usage(of app: InstalledApp) -> AppUsageStatus {
+        usageByID[app.id] ?? .unknown
+    }
+
+    /// Apps installed for a while and never opened, or not opened for months.
+    var idleApps: [InstalledApp] {
+        apps.filter { usage(of: $0).isIdle }
+    }
+
+    var isIdleFilterActive: Bool {
+        showIdleOnly && !idleApps.isEmpty
+    }
+
+    /// Whether every idle app has been measured, so their total can be stated.
+    var idleAppsAreSized: Bool {
+        idleApps.allSatisfy { sizedAppIDs.contains($0.id) }
+    }
+
+    var idleAppsBytes: UInt64 {
+        idleApps.reduce(0) { $0 &+ $1.bundleSizeBytes }
+    }
+
+    /// Never opened first (longest installed first), then the longest unused, then the rest.
+    private func leastUsedRank(_ app: InstalledApp) -> (rank: Int, date: Date) {
+        switch usage(of: app) {
+        case .neverOpened(let installedOn): return (0, installedOn)
+        case .dormant(let lastUsed): return (1, lastUsed)
+        case .active: return (2, app.lastUsedDate ?? .distantFuture)
+        case .recentlyInstalled: return (3, app.dateAdded ?? .distantFuture)
+        case .unknown: return (4, .distantFuture)
+        }
+    }
+
     var filteredApps: [InstalledApp] {
         let query = trimmedSearchText
-        let matching = query.isEmpty ? apps : apps.filter {
+        let pool = isIdleFilterActive ? idleApps : apps
+        let matching = query.isEmpty ? pool : pool.filter {
             $0.name.localizedCaseInsensitiveContains(query)
                 || ($0.bundleIdentifier?.localizedCaseInsensitiveContains(query) ?? false)
         }
         switch sortOrder {
         case .name:
             return matching.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .leastUsed:
+            return matching.sorted { lhs, rhs in
+                let left = leastUsedRank(lhs)
+                let right = leastUsedRank(rhs)
+                if left.rank != right.rank { return left.rank < right.rank }
+                if left.date != right.date { return left.date < right.date }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
         case .size:
             // Apps not measured yet go last, so the list does not jump as sizes arrive.
             return matching.sorted { lhs, rhs in
@@ -110,6 +183,10 @@ final class UninstallerViewModel: ObservableObject {
         Task {
             let listed = await appScanner.listInstalledApps()
             self.apps = listed
+            self.usageByID = AppUsageClassifier.statuses(for: listed)
+            if !self.usageByID.values.contains(where: \.isIdle) {
+                self.showIdleOnly = false
+            }
             self.sizedAppIDs = []
             self.isLoadingApps = false
             // Nothing is preselected: the user picks the app to uninstall themselves.
@@ -526,6 +603,10 @@ struct UninstallerView: View {
 
             listToolbar
 
+            if !viewModel.isLoadingApps, !viewModel.idleApps.isEmpty {
+                idleSuggestionCard
+            }
+
             if viewModel.isLoadingApps {
                 Spacer()
                 ProgressView("正在查找已安装的应用…")
@@ -588,6 +669,57 @@ struct UninstallerView: View {
         .padding(.bottom, 6)
     }
 
+    /// Points out apps that were installed but hardly used, with what removing them would free.
+    private var idleSuggestionCard: some View {
+        let count = viewModel.idleApps.count
+        return HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "moon.zzz.fill")
+                .font(.app(.body))
+                .foregroundColor(.orange)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("有 \(count) 个应用装了却很少用")
+                    .font(.app(.caption, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Group {
+                    if viewModel.idleAppsAreSized {
+                        Text("一共占用 \(ByteFormatter.formatBytes(viewModel.idleAppsBytes))，用不上的可以卸掉腾出空间")
+                    } else {
+                        Text("正在统计它们占用的空间…")
+                    }
+                }
+                .font(.app(.caption2))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    viewModel.showIdleOnly.toggle()
+                    if viewModel.showIdleOnly {
+                        viewModel.sortOrder = .leastUsed
+                    }
+                } label: {
+                    Text(viewModel.isIdleFilterActive ? "显示全部应用" : "只看这些应用")
+                        .font(.app(.caption2, weight: .semibold))
+                }
+                .buttonStyle(.link)
+                .padding(.top, 1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color.orange.opacity(0.09))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .stroke(Color.orange.opacity(0.2), lineWidth: 0.75)
+        )
+        .padding(.horizontal, 10)
+        .padding(.bottom, 6)
+        .help("装了 7 天以上一次都没打开过，或者 90 天以上没打开过的应用。依据是 macOS 记录的打开时间。")
+    }
+
     private func listEmptyState(title: String, detail: String) -> some View {
         VStack(spacing: 6) {
             Spacer()
@@ -631,10 +763,21 @@ struct UninstallerView: View {
                                 .help("正在运行")
                         }
                     }
-                    Text(viewModel.isSized(app) ? ByteFormatter.formatBytes(app.bundleSizeBytes) : String(localized: "正在计算…"))
-                        .font(.app(.caption, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundColor(.secondary)
+                    HStack(spacing: 4) {
+                        Text(viewModel.isSized(app) ? ByteFormatter.formatBytes(app.bundleSizeBytes) : String(localized: "正在计算…"))
+                            .font(.app(.caption, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundColor(.secondary)
+                        if let label = AppUsageWording.shortLabel(for: viewModel.usage(of: app)) {
+                            Text("·")
+                                .font(.app(.caption))
+                                .foregroundColor(.secondary)
+                            Text(label)
+                                .font(.app(.caption, weight: .medium))
+                                .foregroundColor(.orange)
+                                .lineLimit(1)
+                        }
+                    }
                 }
 
                 Spacer(minLength: 0)
@@ -675,6 +818,9 @@ struct UninstallerView: View {
                                 if app.isRunning {
                                     ApplePillBadge(text: String(localized: "运行中"), tint: .green)
                                 }
+                                if let label = AppUsageWording.shortLabel(for: viewModel.usage(of: app)) {
+                                    ApplePillBadge(text: label, tint: .orange)
+                                }
                             }
                             Text(app.bundleIdentifier ?? app.bundlePath)
                                 .font(.app(.caption))
@@ -709,6 +855,8 @@ struct UninstallerView: View {
                         ScrollViewReader { proxy in
                             ScrollView {
                                 VStack(alignment: .leading, spacing: 8) {
+                                    usageHintCard(for: app)
+
                                     // App bundle row (always included)
                                     HStack(spacing: 10) {
                                         // The app itself is always removed; shown checked and locked.
@@ -820,6 +968,67 @@ struct UninstallerView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+    }
+
+    /// For an app that is installed but hardly used: how long it has gone unused and what
+    /// uninstalling it would free, so the user can decide with the facts in front of them.
+    @ViewBuilder
+    private func usageHintCard(for app: InstalledApp) -> some View {
+        switch viewModel.usage(of: app) {
+        case .neverOpened(let installedOn):
+            usageHint(
+                icon: "moon.zzz.fill",
+                title: String(localized: "装了\(AppUsageWording.duration(since: installedOn))，一次都没打开过"),
+                detail: nil
+            )
+        case .dormant(let lastUsed):
+            usageHint(
+                icon: "hourglass",
+                title: String(localized: "已经\(AppUsageWording.duration(since: lastUsed))没打开过了"),
+                detail: String(localized: "上次打开是在 \(lastUsed.formatted(date: .long, time: .omitted))。")
+            )
+        case .recentlyInstalled, .active, .unknown:
+            EmptyView()
+        }
+    }
+
+    private func usageHint(icon: String, title: String, detail: String?) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon)
+                .font(.app(.headline))
+                .foregroundColor(.orange)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.app(.body, weight: .semibold))
+                if let detail {
+                    Text(detail)
+                        .font(.app(.caption))
+                        .foregroundColor(.secondary)
+                }
+                Group {
+                    if viewModel.selectedAppIsSized && !viewModel.isScanningLeftovers {
+                        Text("如果已经用不上了，卸载它可以腾出 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))。")
+                    } else {
+                        Text("如果已经用不上了，可以放心卸载，之后也能从废纸篓找回。")
+                    }
+                }
+                .font(.app(.caption))
+                .foregroundColor(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color.orange.opacity(0.09))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .stroke(Color.orange.opacity(0.2), lineWidth: 0.75)
+        )
+        .help("依据是 macOS 记录的应用打开时间，仅供参考。")
     }
 
     private func leftoverRow(_ item: AppLeftoverItem) -> some View {

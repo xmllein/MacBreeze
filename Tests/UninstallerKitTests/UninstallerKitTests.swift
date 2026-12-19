@@ -103,4 +103,63 @@ final class UninstallerKitTests: XCTestCase {
         XCTAssertFalse(PathSafetyGuard.isSafeUninstallAppPath("/Applications"))
         XCTAssertTrue(PathSafetyGuard.isSafeUninstallAppPath("/Applications/MyThirdParty.app"))
     }
+
+    // MARK: - Usage classification
+
+    private func app(
+        _ name: String,
+        lastUsedDaysAgo: Double? = nil,
+        addedDaysAgo: Double? = nil,
+        isRunning: Bool = false,
+        now: Date
+    ) -> InstalledApp {
+        InstalledApp(
+            name: name,
+            bundleIdentifier: "com.example.\(name)",
+            version: nil,
+            bundlePath: "/Applications/\(name).app",
+            bundleSizeBytes: 0,
+            isRunning: isRunning,
+            lastUsedDate: lastUsedDaysAgo.map { now.addingTimeInterval(-$0 * 86_400) },
+            dateAdded: addedDaysAgo.map { now.addingTimeInterval(-$0 * 86_400) }
+        )
+    }
+
+    func testUsageClassifierFlagsNeverOpenedAndDormantApps() {
+        let now = Date()
+        let neverOpened = app("Trial", addedDaysAgo: 40, now: now)
+        let justInstalled = app("New", addedDaysAgo: 2, now: now)
+        let dormant = app("Old", lastUsedDaysAgo: 200, addedDaysAgo: 400, now: now)
+        let active = app("Daily", lastUsedDaysAgo: 1, addedDaysAgo: 400, now: now)
+        let runningWithoutRecord = app("Agent", addedDaysAgo: 400, isRunning: true, now: now)
+        let noDates = app("Mystery", now: now)
+
+        XCTAssertEqual(AppUsageClassifier.status(for: neverOpened, now: now), .neverOpened(installedOn: neverOpened.dateAdded!))
+        XCTAssertEqual(AppUsageClassifier.status(for: justInstalled, now: now), .recentlyInstalled)
+        XCTAssertEqual(AppUsageClassifier.status(for: dormant, now: now), .dormant(lastUsed: dormant.lastUsedDate!))
+        XCTAssertEqual(AppUsageClassifier.status(for: active, now: now), .active)
+        XCTAssertEqual(AppUsageClassifier.status(for: runningWithoutRecord, now: now), .active)
+        XCTAssertEqual(AppUsageClassifier.status(for: noDates, now: now), .unknown)
+
+        XCTAssertTrue(AppUsageClassifier.status(for: neverOpened, now: now).isIdle)
+        XCTAssertTrue(AppUsageClassifier.status(for: dormant, now: now).isIdle)
+        XCTAssertFalse(AppUsageClassifier.status(for: justInstalled, now: now).isIdle)
+        XCTAssertFalse(AppUsageClassifier.status(for: active, now: now).isIdle)
+    }
+
+    func testUsageClassifierTrustsNothingWhenSpotlightHasNoLaunchRecords() {
+        let now = Date()
+        // Spotlight off: no app has a last-used date, so none may be called never opened.
+        let apps = [
+            app("A", addedDaysAgo: 300, now: now),
+            app("B", addedDaysAgo: 30, now: now),
+        ]
+        let statuses = AppUsageClassifier.statuses(for: apps, now: now)
+        XCTAssertEqual(statuses.count, 2)
+        XCTAssertTrue(statuses.values.allSatisfy { $0 == .unknown })
+
+        let withRecords = apps + [app("C", lastUsedDaysAgo: 3, addedDaysAgo: 300, now: now)]
+        let trusted = AppUsageClassifier.statuses(for: withRecords, now: now)
+        XCTAssertEqual(trusted[apps[0].id]?.isIdle, true)
+    }
 }
