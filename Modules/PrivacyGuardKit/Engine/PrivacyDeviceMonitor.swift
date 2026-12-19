@@ -20,14 +20,14 @@ public struct PrivacyAlertNotification: Sendable, Equatable {
     }
 
     public var headline: String {
-        "\(kind.title)正在被调用"
+        String(localized: "\(kind.title)正在被调用")
     }
 
     public var detailText: String {
         if suspectedApps.isEmpty {
-            return "检测到设备「\(deviceName)」已开启"
+            return String(localized: "检测到设备「\(deviceName)」已开启")
         }
-        return "设备「\(deviceName)」已开启 · 可能关联：\(suspectedApps.joined(separator: "、"))"
+        return String(localized: "设备「\(deviceName)」已开启 · 可能关联：\(suspectedApps.joined(separator: String(localized: "、")))")
     }
 }
 

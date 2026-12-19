@@ -47,14 +47,14 @@ public struct StartupManager: Sendable {
             throw NSError(
                 domain: "StartupManager",
                 code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "系统级启动项需要管理员权限，暂支持在访达中查看"]
+                userInfo: [NSLocalizedDescriptionKey: String(localized: "系统级启动项需要管理员权限，暂支持在访达中查看")]
             )
         }
         guard PathSafetyGuard.isSafeUserPath(item.plistPath) else {
             throw NSError(
                 domain: "StartupManager",
                 code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "安全拦截：路径不在用户目录内"]
+                userInfo: [NSLocalizedDescriptionKey: String(localized: "安全拦截：路径不在用户目录内")]
             )
         }
 
@@ -70,7 +70,7 @@ public struct StartupManager: Sendable {
             throw NSError(
                 domain: "StartupManager",
                 code: 3,
-                userInfo: [NSLocalizedDescriptionKey: "无法解析启动项配置文件"]
+                userInfo: [NSLocalizedDescriptionKey: String(localized: "无法解析启动项配置文件")]
             )
         }
 
@@ -99,7 +99,7 @@ public struct StartupManager: Sendable {
             throw NSError(
                 domain: "StartupManager",
                 code: 4,
-                userInfo: [NSLocalizedDescriptionKey: "仅允许移除用户级启动代理"]
+                userInfo: [NSLocalizedDescriptionKey: String(localized: "仅允许移除用户级启动代理")]
             )
         }
 

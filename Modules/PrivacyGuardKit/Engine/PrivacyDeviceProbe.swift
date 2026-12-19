@@ -42,7 +42,7 @@ public final class MacPrivacyHardwareProbe: PrivacyHardwareProbing {
         let screenState = PrivacyDeviceState(
             kind: .screenRecording,
             isActive: !activeScreenProcesses.isEmpty,
-            activeDeviceNames: activeScreenProcesses.isEmpty ? [] : ["屏幕捕获会话"],
+            activeDeviceNames: activeScreenProcesses.isEmpty ? [] : [String(localized: "屏幕捕获会话")],
             suspectedApps: activeScreenProcesses,
             sampledAt: now
         )
@@ -110,7 +110,7 @@ public final class MacPrivacyHardwareProbe: PrivacyHardwareProbing {
                 &isRunning
             )
             if status == noErr, isRunning != 0 {
-                let name = queryCMIODeviceName(deviceID) ?? "摄像头设备"
+                let name = queryCMIODeviceName(deviceID) ?? String(localized: "摄像头设备")
                 activeNames.append(name)
             }
         }
@@ -203,7 +203,7 @@ public final class MacPrivacyHardwareProbe: PrivacyHardwareProbing {
                 &isRunning
             )
             if status == noErr, isRunning != 0 {
-                let name = queryAudioDeviceName(deviceID) ?? "麦克风设备"
+                let name = queryAudioDeviceName(deviceID) ?? String(localized: "麦克风设备")
                 activeMics.append(name)
             }
         }

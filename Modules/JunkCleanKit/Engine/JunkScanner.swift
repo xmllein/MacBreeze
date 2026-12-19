@@ -71,7 +71,7 @@ public struct JunkScanner: Sendable {
                     continuation.yield(ScanProgressUpdate(
                         completedRules: index + 1,
                         totalRules: total,
-                        currentPath: rule.name,
+                        currentPath: rule.displayName,
                         accumulatedBytes: accumulated,
                         latestResult: result
                     ))

@@ -51,6 +51,15 @@ BIN_DIR="$ROOT_DIR/.build/$CONFIG"
 MAIN_BIN="$BIN_DIR/MainApp"
 AGENT_BIN="$BIN_DIR/MenuBarAgent"
 
+# Interface strings: a binary run outside an .app looks for <language>.lproj next to itself,
+# so copy them out of the DesignKit resource bundle (scripts/build_app.sh does the same for the .app).
+shopt -s nullglob
+for dir in "$BIN_DIR"/MacBreeze_DesignKit.bundle/*.lproj "$BIN_DIR"/MacBreeze_DesignKit.bundle/Contents/Resources/*.lproj; do
+  rm -rf "$BIN_DIR/$(basename "$dir")"
+  cp -R "$dir" "$BIN_DIR/"
+done
+shopt -u nullglob
+
 # Stop any previously running dev instances from this workspace
 pkill -f "$BIN_DIR/MainApp" 2>/dev/null || true
 pkill -f "$BIN_DIR/MenuBarAgent" 2>/dev/null || true

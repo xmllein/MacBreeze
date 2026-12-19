@@ -61,8 +61,8 @@ final class StartupManagerViewModel: ObservableObject {
             }
             bannerKind = .success
             bannerMessage = enabled
-                ? "已启用「\(item.displayName)」开机自启"
-                : "已禁用「\(item.displayName)」开机自启（配置保留，可随时恢复）"
+                ? String(localized: "已启用「\(item.displayName)」开机自启")
+                : String(localized: "已禁用「\(item.displayName)」开机自启（配置保留，可随时恢复）")
         } catch {
             bannerKind = .error
             bannerMessage = error.localizedDescription
@@ -74,7 +74,7 @@ final class StartupManagerViewModel: ObservableObject {
             try manager.trashItem(item)
             items.removeAll { $0.id == item.id }
             bannerKind = .success
-            bannerMessage = "已将「\(item.displayName)」启动配置文件移至废纸篓"
+            bannerMessage = String(localized: "已将「\(item.displayName)」启动配置文件移至废纸篓")
         } catch {
             bannerKind = .error
             bannerMessage = error.localizedDescription
@@ -170,8 +170,8 @@ struct StartupManagerView: View {
 
     private var topHeader: some View {
         ModuleHeaderView(
-            title: "开机启动项",
-            subtitle: "共发现 \(viewModel.items.count) 项 · 其中 \(viewModel.enabledCount) 项处于启用状态"
+            title: String(localized: "开机启动项"),
+            subtitle: String(localized: "共发现 \(viewModel.items.count) 项 · 其中 \(viewModel.enabledCount) 项处于启用状态")
         ) {
             HStack(spacing: 5) {
                 Image(systemName: "magnifyingglass")
@@ -215,7 +215,7 @@ struct StartupManagerView: View {
 
     private var filterBar: some View {
         HStack(spacing: 8) {
-            scopeChip(nil, title: "全部 (\(viewModel.items.count))")
+            scopeChip(nil, title: String(localized: "全部 (\(viewModel.items.count))"))
             ForEach(StartupScope.allCases, id: \.self) { scope in
                 let count = viewModel.items.filter { $0.scope == scope }.count
                 scopeChip(scope, title: "\(scope.displayName) (\(count))")
@@ -273,7 +273,7 @@ struct StartupManagerView: View {
                         .lineLimit(1)
                     ApplePillBadge(text: item.scope.displayName, tint: item.isEditable ? .blue : .secondary)
                     if item.keepAlive {
-                        ApplePillBadge(text: "常驻", tint: .orange)
+                        ApplePillBadge(text: String(localized: "常驻"), tint: .orange)
                     }
                 }
                 Text(item.label)
@@ -313,7 +313,7 @@ struct StartupManagerView: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
             } else {
-                ApplePillBadge(text: item.isEnabled ? "系统启用" : "已禁用", tint: item.isEnabled ? .green : .secondary)
+                ApplePillBadge(text: item.isEnabled ? String(localized: "系统启用") : String(localized: "已禁用"), tint: item.isEnabled ? .green : .secondary)
             }
         }
         .padding(.horizontal, 12)

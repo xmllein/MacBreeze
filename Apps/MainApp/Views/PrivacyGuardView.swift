@@ -82,7 +82,7 @@ struct PrivacyGuardView: View {
 
     private static let timeFormatter: DateFormatter = {
         let df = DateFormatter()
-        df.dateFormat = "HH:mm:ss"
+        df.setLocalizedDateFormatFromTemplate("jjmmss")
         return df
     }()
 
@@ -204,7 +204,7 @@ struct PrivacyGuardView: View {
                         HStack {
                             Text("实时设备调用记录")
                                 .font(.app(.callout, weight: .semibold))
-                            ApplePillBadge(text: "\(viewModel.events.count) 条", tint: .secondary)
+                            ApplePillBadge(text: String(localized: "\(viewModel.events.count) 条"), tint: .secondary)
                             Spacer()
                             if !viewModel.events.isEmpty {
                                 Button("清空历史") {
@@ -254,8 +254,8 @@ struct PrivacyGuardView: View {
 
     private var topHeader: some View {
         ModuleHeaderView(
-            title: "隐私设备守护",
-            subtitle: "摄像头、麦克风或录屏一被使用就提醒你，并记录是哪个应用"
+            title: String(localized: "隐私设备守护"),
+            subtitle: String(localized: "摄像头、麦克风或录屏一被使用就提醒你，并记录是哪个应用")
         ) {
             HStack(spacing: 6) {
                 Circle()
@@ -293,7 +293,7 @@ struct PrivacyGuardView: View {
                 Spacer()
 
                 ApplePillBadge(
-                    text: state.isActive ? "正在调用" : "空闲",
+                    text: state.isActive ? String(localized: "正在调用") : String(localized: "空闲"),
                     tint: state.isActive ? .red : .green
                 )
             }
@@ -302,7 +302,7 @@ struct PrivacyGuardView: View {
                 Text(state.kind.title)
                     .font(.app(.callout, weight: .semibold))
                 if state.isActive {
-                    Text(state.activeDeviceNames.first ?? "硬件已激活")
+                    Text(state.activeDeviceNames.first ?? String(localized: "硬件已激活"))
                         .font(.app(.caption))
                         .foregroundColor(.red)
                         .lineLimit(1)
@@ -314,7 +314,7 @@ struct PrivacyGuardView: View {
             }
 
             if !state.suspectedApps.isEmpty {
-                Text("关联：\(state.suspectedApps.joined(separator: "、"))")
+                Text("关联：\(state.suspectedApps.joined(separator: String(localized: "、")))")
                     .font(.app(.caption2))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
@@ -367,11 +367,11 @@ struct PrivacyGuardView: View {
                     Text("\(event.kind.title) · \(event.deviceName)")
                         .font(.app(.body, weight: .medium))
                     if event.isOngoing {
-                        ApplePillBadge(text: "进行中", tint: .red)
+                        ApplePillBadge(text: String(localized: "进行中"), tint: .red)
                     }
                 }
                 if !event.suspectedApps.isEmpty {
-                    Text("可能关联应用：\(event.suspectedApps.joined(separator: "、"))")
+                    Text("可能关联应用：\(event.suspectedApps.joined(separator: String(localized: "、")))")
                         .font(.app(.caption2))
                         .foregroundColor(.secondary)
                 }
@@ -383,7 +383,7 @@ struct PrivacyGuardView: View {
                 Text(Self.timeFormatter.string(from: event.startedAt))
                     .font(.app(.caption, weight: .medium, design: .rounded))
                     .monospacedDigit()
-                Text(event.isOngoing ? "活跃中" : String(format: "持续 %.0f 秒", max(1, event.durationSeconds)))
+                Text(event.isOngoing ? String(localized: "活跃中") : String(localized: "持续 \(Int(max(1, event.durationSeconds).rounded())) 秒"))
                     .font(.app(.caption2))
                     .monospacedDigit()
                     .foregroundColor(.secondary)

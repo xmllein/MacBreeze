@@ -10,9 +10,9 @@ public enum SimilaritySensitivity: String, CaseIterable, Identifiable, Sendable 
 
     public var title: String {
         switch self {
-        case .strict: return "严格 (几乎相同)"
-        case .balanced: return "标准 (推荐)"
-        case .loose: return "宽松 (连拍/构图相近)"
+        case .strict: return String(localized: "严格 (几乎相同)")
+        case .balanced: return String(localized: "标准 (推荐)")
+        case .loose: return String(localized: "宽松 (连拍/构图相近)")
         }
     }
 
@@ -63,7 +63,7 @@ public struct SimilarPhotoItem: Identifiable, Sendable, Equatable {
     }
 
     public var resolutionText: String {
-        guard pixelWidth > 0, pixelHeight > 0 else { return "未知尺寸" }
+        guard pixelWidth > 0, pixelHeight > 0 else { return String(localized: "未知尺寸") }
         return "\(pixelWidth) × \(pixelHeight)"
     }
 

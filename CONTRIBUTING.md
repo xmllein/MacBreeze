@@ -65,7 +65,32 @@ Rules are JSON files in `Modules/JunkCleanKit/Resources/rules/`:
 | `excludeSubpaths` | Paths relative to each entry in `paths`, nested ones included (`Google/Chrome`). They are neither counted nor deleted. |
 | `onlyExtensions` | Count and delete only files with these extensions, one by one. |
 
+Built-in rules also need an English `name` and `description`: add both to `Core/DesignKit/Resources/en.lproj/Rules.strings`, keyed by the Chinese text. Rules users add are shown as written.
+
 Try a rule without rebuilding: put a `.json` file with the same shape (`{"version": "1.0.0", "rules": [...]}`) in `~/Library/Application Support/MacBreeze/rules/` and run Smart Scan. CI checks that every built-in rule file is valid JSON.
+
+## Translating the Interface
+
+The interface strings in the code are Simplified Chinese, the development language (`defaultLocalization: "zh-Hans"` in `Package.swift`). The Chinese text is the key; translations are in `Core/DesignKit/Resources/<language>.lproj/`:
+
+| File | Contents |
+| :--- | :--- |
+| `Localizable.strings` | Every interface string, `"中文" = "English";` |
+| `Localizable.stringsdict` | Strings with a count that need singular and plural forms in English |
+| `Rules.strings` | Names and descriptions of the built-in Smart Scan rules |
+
+`zh-Hans.lproj` is empty on purpose: Chinese is shown as written. `scripts/build_app.sh` copies the `.lproj` folders into both apps' `Contents/Resources`, and `make dev` copies them next to the binaries in `.build`.
+
+- A string literal passed straight to SwiftUI (`Text("…")`, `Button("…")`, `Label`, `Toggle`, `.help`, `.alert`, a ternary of two literals) is looked up on its own.
+- A string stored in a `String` (a `title:` parameter of our own views, a banner message, a model's `displayName`, an `NSMenuItem` title) is not: write `String(localized: "…")`. Mixing a literal with a `String` in one expression (`a ?? "…"`, `cond ? "…" : name`) makes the literal a plain `String` too.
+- The key of an interpolated string replaces each value with a format specifier: `Int` becomes `%lld`, `String` becomes `%@`, and a literal `%` becomes `%%`. `Text("已选 \(count) 项")` is looked up as `"已选 %lld 项"`. Interpolate only `Int` and `String` in `String(localized:)`; convert other values first. A translation must keep the same specifiers in the same order.
+- Never compare a displayed string in code, and never persist one; compare the value it came from.
+
+To check a translation, run the packaged app in that language without changing the Mac's settings:
+
+```bash
+make bundle && dist/MacBreeze.app/Contents/MacOS/MacBreeze -AppleLanguages '(en)'
+```
 
 ## Adding a Feature Module
 
