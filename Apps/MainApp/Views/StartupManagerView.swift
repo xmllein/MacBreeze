@@ -293,6 +293,7 @@ struct StartupManagerView: View {
             }
             .buttonStyle(.plain)
             .help("在访达中定位配置文件")
+            .accessibilityLabel("在访达中定位配置文件")
 
             if item.isEditable {
                 Button {
@@ -304,8 +305,10 @@ struct StartupManagerView: View {
                 }
                 .buttonStyle(.plain)
                 .help("移至废纸篓")
+                .accessibilityLabel("移至废纸篓")
 
-                Toggle("", isOn: Binding(
+                // Named after the item for VoiceOver; the row draws the name on the left.
+                Toggle(item.displayName, isOn: Binding(
                     get: { item.isEnabled },
                     set: { viewModel.toggleEnabled(for: item, enabled: $0) }
                 ))

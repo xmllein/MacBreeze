@@ -495,7 +495,7 @@ struct LargeFileCleanerView: View {
     private func fileRow(_ item: LargeFileItem) -> some View {
         let isHovered = hoveredItemID == item.id
         return HStack(spacing: 10) {
-            RemovalCheckbox(isSelected: item.isSelected) {
+            RemovalCheckbox(name: item.name, isSelected: item.isSelected) {
                 viewModel.toggleSelection(id: item.id)
             }
 
