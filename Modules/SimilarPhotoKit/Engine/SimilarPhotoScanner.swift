@@ -185,6 +185,7 @@ public final class SimilarPhotoScanner: Sendable {
         var removedCount = 0
         var freedBytes: UInt64 = 0
         var failedPaths: [String] = []
+        var trashedItems: [TrashedItem] = []
 
         for item in items {
             guard PathSafetyGuard.isSafeUserPath(item.path) else {
@@ -193,7 +194,11 @@ public final class SimilarPhotoScanner: Sendable {
             }
             let url = URL(fileURLWithPath: item.path)
             do {
-                try fm.trashItem(at: url, resultingItemURL: nil)
+                var resultingURL: NSURL?
+                try fm.trashItem(at: url, resultingItemURL: &resultingURL)
+                if let trashedPath = resultingURL?.path {
+                    trashedItems.append(TrashedItem(originalPath: item.path, trashedPath: trashedPath))
+                }
                 removedCount += 1
                 freedBytes &+= item.sizeBytes
             } catch {
@@ -204,7 +209,8 @@ public final class SimilarPhotoScanner: Sendable {
         return SimilarPhotoTrashSummary(
             removedCount: removedCount,
             freedBytes: freedBytes,
-            failedPaths: failedPaths
+            failedPaths: failedPaths,
+            trashedItems: trashedItems
         )
     }
 

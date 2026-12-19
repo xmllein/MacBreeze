@@ -86,6 +86,7 @@ struct StartupManagerView: View {
     @ObservedObject var viewModel: StartupManagerViewModel
     @State private var pendingTrashItem: StartupItem?
     @State private var hoveredItemID: String?
+    @ObservedObject private var keyboard = ListKeyboardNavigator.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -122,15 +123,24 @@ struct StartupManagerView: View {
                 }
                 Spacer()
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 5) {
-                        ForEach(viewModel.filteredItems) { item in
-                            startupRow(item)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 5) {
+                            ForEach(viewModel.filteredItems) { item in
+                                startupRow(item)
+                                    .id(item.plistPath)
+                            }
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .scrollsToKeyboardHighlight(proxy, highlightedPath: keyboard.highlightedPath)
                 }
+                // Arrow keys and Space preview only: switching an item on or off stays a click.
+                .keyboardNavigableList(
+                    id: "startup",
+                    rowPaths: viewModel.filteredItems.map(\.plistPath)
+                )
             }
         }
         .onAppear {
@@ -312,6 +322,7 @@ struct StartupManagerView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(isHovered ? Color.primary.opacity(0.055) : Color.primary.opacity(0.028))
         )
+        .keyboardHighlight(keyboard.highlightedPath == item.plistPath, cornerRadius: 10)
         .onHover { hovering in
             hoveredItemID = hovering ? item.id : (hoveredItemID == item.id ? nil : hoveredItemID)
             if hovering {

@@ -30,6 +30,7 @@ public struct AppUninstaller: Sendable {
         var freedBytes: UInt64 = 0
         var failedPaths: [String] = []
         var privilegedPaths: [String] = []
+        var trashedItems: [TrashedItem] = []
 
         // 2. Remove or trash app bundle if requested
         if let bundlePath {
@@ -40,7 +41,9 @@ public struct AppUninstaller: Sendable {
                     freedBytes &+= size
                 } else {
                     do {
-                        try removeOrTrash(path: bundlePath, moveToTrash: moveToTrash, fileManager: fm)
+                        if let trashed = try removeOrTrash(path: bundlePath, moveToTrash: moveToTrash, fileManager: fm) {
+                            trashedItems.append(trashed)
+                        }
                         removedCount += 1
                         freedBytes &+= size
                     } catch {
@@ -75,7 +78,9 @@ public struct AppUninstaller: Sendable {
             }
 
             do {
-                try removeOrTrash(path: item.path, moveToTrash: moveToTrash, fileManager: fm)
+                if let trashed = try removeOrTrash(path: item.path, moveToTrash: moveToTrash, fileManager: fm) {
+                    trashedItems.append(trashed)
+                }
                 removedCount += 1
                 freedBytes &+= item.sizeBytes
             } catch {
@@ -100,17 +105,22 @@ public struct AppUninstaller: Sendable {
             removedCount: removedCount,
             freedBytes: freedBytes,
             failedPaths: failedPaths,
-            movedToTrash: moveToTrash
+            movedToTrash: moveToTrash,
+            trashedItems: trashedItems
         )
     }
 
-    private func removeOrTrash(path: String, moveToTrash: Bool, fileManager: FileManager) throws {
+    /// Returns where the item went in the Trash; nil when it was deleted outright or macOS did
+    /// not say.
+    private func removeOrTrash(path: String, moveToTrash: Bool, fileManager: FileManager) throws -> TrashedItem? {
         let url = URL(fileURLWithPath: path)
         if moveToTrash {
             var resultingURL: NSURL?
             try fileManager.trashItem(at: url, resultingItemURL: &resultingURL)
+            return resultingURL?.path.map { TrashedItem(originalPath: path, trashedPath: $0) }
         } else {
             try fileManager.removeItem(at: url)
+            return nil
         }
     }
 

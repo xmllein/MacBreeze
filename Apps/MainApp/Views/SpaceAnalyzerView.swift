@@ -19,6 +19,9 @@ final class SpaceAnalyzerViewModel: ObservableObject {
     @Published var isTrashing = false
     @Published var bannerMessage: String?
     @Published var bannerKind: StatusBannerKind = .success
+    /// The last item moved to the Trash, offered back on the banner.
+    @Published var trashUndo: TrashUndoOffer?
+    @Published private(set) var isRestoring = false
 
     private let scanner = SpaceTreeScanner(maxDepth: 5, maxChildrenPerNode: 50)
     private var scanTask: Task<Void, Never>?
@@ -41,6 +44,7 @@ final class SpaceAnalyzerViewModel: ObservableObject {
         navigationStack = []
         wasCancelled = false
         bannerMessage = nil
+        trashUndo = nil
 
         let target = rootPath
         scanTask = Task {
@@ -104,13 +108,15 @@ final class SpaceAnalyzerViewModel: ObservableObject {
         let targetSize = node.sizeBytes
         Task.detached(priority: .userInitiated) {
             do {
-                try SpaceTreeScanner.trashNode(at: targetPath)
+                let trashed = try SpaceTreeScanner.trashNode(at: targetPath)
                 await MainActor.run { [weak self] in
                     guard let self else { return }
                     self.isTrashing = false
                     self.pruneNodeInMemory(atPath: targetPath)
                     self.bannerKind = .success
-                    self.bannerMessage = "已将「\(targetName)」移至废纸篓（\(ByteFormatter.formatBytes(targetSize))），空间分布已实时更新"
+                    let message = "已将「\(targetName)」移至废纸篓（\(ByteFormatter.formatBytes(targetSize))），空间分布已实时更新"
+                    self.trashUndo = TrashUndoOffer.make(items: trashed.map { [$0] } ?? [], message: message)
+                    self.bannerMessage = message
                 }
             } catch {
                 await MainActor.run { [weak self] in
@@ -119,6 +125,24 @@ final class SpaceAnalyzerViewModel: ObservableObject {
                     self.bannerKind = .error
                     self.bannerMessage = "操作失败：\(error.localizedDescription)"
                 }
+            }
+        }
+    }
+
+    /// Puts the last trashed item back. The tree is not rebuilt here: a new scan counts it again.
+    func undoLastTrash() {
+        guard let offer = trashUndo, !isRestoring else { return }
+        isRestoring = true
+        let trashed = offer.items
+        Task.detached(priority: .userInitiated) {
+            let result = TrashRestorer.restore(trashed)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.trashUndo = nil
+                self.isRestoring = false
+                let banner = TrashUndoOffer.restoreBanner(result, note: "重新扫描后会再计入空间分布")
+                self.bannerKind = banner.kind
+                self.bannerMessage = banner.message
             }
         }
     }
@@ -156,6 +180,7 @@ struct SpaceAnalyzerView: View {
     @ObservedObject var viewModel: SpaceAnalyzerViewModel
     @State private var pendingTrashNode: SpaceNode?
     @State private var hoveredNodeID: String?
+    @ObservedObject private var keyboard = ListKeyboardNavigator.shared
 
     private static let segmentColors: [Color] = [
         .blue, .indigo, .purple, .orange, .teal, .pink, .green, .gray
@@ -171,6 +196,12 @@ struct SpaceAnalyzerView: View {
                     message: msg,
                     kind: viewModel.bannerKind,
                     autoDismissSeconds: 8,
+                    actions: TrashUndoOffer.bannerActions(
+                        for: viewModel.trashUndo,
+                        message: msg,
+                        isRestoring: viewModel.isRestoring,
+                        onUndo: { viewModel.undoLastTrash() }
+                    ),
                     onDismiss: { viewModel.bannerMessage = nil }
                 )
             }
@@ -361,16 +392,27 @@ struct SpaceAnalyzerView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        let parentTotal = max(UInt64(1), current.sizeBytes)
-                        ForEach(Array(current.children.enumerated()), id: \.element.id) { idx, child in
-                            childRow(child, colorIndex: idx, parentTotal: parentTotal)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 4) {
+                            let parentTotal = max(UInt64(1), current.sizeBytes)
+                            ForEach(Array(current.children.enumerated()), id: \.element.id) { idx, child in
+                                childRow(child, colorIndex: idx, parentTotal: parentTotal)
+                                    .id(child.path)
+                            }
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                    .scrollsToKeyboardHighlight(proxy, highlightedPath: keyboard.highlightedPath)
                 }
+                .keyboardNavigableList(
+                    id: "space_analyze",
+                    rowPaths: current.children.map(\.path),
+                    onReturn: { path in drillIntoChild(atPath: path, of: current) },
+                    onRight: { path in drillIntoChild(atPath: path, of: current) },
+                    onLeft: { viewModel.navigateUp() }
+                )
             }
         }
     }
@@ -453,11 +495,17 @@ struct SpaceAnalyzerView: View {
                     }
                 }
                 Spacer()
-                Text("悬停按空格预览 · 右键更多")
+                Text("↑↓ 选择 · 空格预览 · ← 上一级")
                     .font(.app(.caption2))
                     .foregroundColor(.secondary.opacity(0.75))
             }
         }
+    }
+
+    /// Opens a folder chosen with the keyboard; files have nothing to open.
+    private func drillIntoChild(atPath path: String, of current: SpaceNode) {
+        guard let child = current.children.first(where: { $0.path == path }), child.isDirectory else { return }
+        viewModel.drillInto(child)
     }
 
     private func childRow(_ node: SpaceNode, colorIndex: Int, parentTotal: UInt64) -> some View {
@@ -571,7 +619,9 @@ struct SpaceAnalyzerView: View {
                 QuickLookCoordinator.shared.activePreviewPath = nil
             }
         }
+        .keyboardHighlight(keyboard.highlightedPath == node.path)
         .onTapGesture {
+            keyboard.highlight(node.path)
             if node.isDirectory {
                 viewModel.drillInto(node)
             }

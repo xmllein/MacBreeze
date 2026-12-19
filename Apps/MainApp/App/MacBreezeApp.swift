@@ -118,7 +118,9 @@ final class MainAppDelegate: NSObject, NSApplicationDelegate {
 
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // Arrow keys carry the function and numeric-pad flags; they are not modifiers here.
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                .subtracting([.function, .numericPad, .capsLock])
             guard flags.isEmpty else { return event }
 
             // Avoid hijacking keyboard input while typing in any TextField / NSTextView.
@@ -128,7 +130,7 @@ final class MainAppDelegate: NSObject, NSApplicationDelegate {
                 return event
             }
 
-            if event.keyCode == 49 { // Space -> toggle Quick Look for hovered/active file
+            if event.keyCode == 49 { // Space -> toggle Quick Look for the highlighted or hovered file
                 if QuickLookCoordinator.shared.toggleActivePreview() {
                     return nil
                 }
@@ -136,6 +138,14 @@ final class MainAppDelegate: NSObject, NSApplicationDelegate {
                 if QuickLookCoordinator.shared.closeIfVisible() {
                     return nil
                 }
+            }
+
+            // Arrow keys, Return and Esc move through the page's result list, but not while a
+            // sheet or alert is in front: those keys belong to it then.
+            if let window = NSApp.keyWindow, window.sheetParent == nil, window.attachedSheet == nil,
+               ListKeyboardNavigator.shared.handleKeyDown(keyCode: event.keyCode)
+            {
+                return nil
             }
             return event
         }

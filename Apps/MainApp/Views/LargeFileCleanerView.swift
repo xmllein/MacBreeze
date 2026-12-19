@@ -42,6 +42,11 @@ final class LargeFileCleanerViewModel: ObservableObject {
     @Published var isTrashing = false
     @Published var bannerMessage: String?
     @Published var bannerKind: StatusBannerKind = .success
+    /// The last batch moved to the Trash, offered back on the banner.
+    @Published var trashUndo: TrashUndoOffer?
+    @Published private(set) var isRestoring = false
+    /// The rows removed with `trashUndo`, put back in the list when the files are restored.
+    private var lastTrashedRows: [LargeFileItem] = []
 
     private var scanTask: Task<Void, Never>?
     /// Threshold the current `items` were collected (or last narrowed) with.
@@ -109,6 +114,7 @@ final class LargeFileCleanerViewModel: ObservableObject {
         items = []
         listedThreshold = nil
         bannerMessage = nil
+        trashUndo = nil
 
         let scanThreshold = threshold
         let scanner = LargeFileScanner(minSizeBytes: scanThreshold.rawValue)
@@ -171,13 +177,46 @@ final class LargeFileCleanerViewModel: ObservableObject {
                 let removedIDs = Set(selected.map(\.id).filter { !failedSet.contains($0) })
                 self.items.removeAll { removedIDs.contains($0.id) }
                 self.isTrashing = false
+                let message: String
                 if summary.failedPaths.isEmpty {
                     self.bannerKind = .success
-                    self.bannerMessage = "已将 \(summary.removedCount) 个大文件移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))"
+                    message = "已将 \(summary.removedCount) 个大文件移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))"
                 } else {
                     self.bannerKind = .warning
-                    self.bannerMessage = "已移至废纸篓 \(summary.removedCount) 个文件，另有 \(summary.failedPaths.count) 个文件因权限受限未能移除"
+                    message = "已移至废纸篓 \(summary.removedCount) 个文件，另有 \(summary.failedPaths.count) 个文件因权限受限未能移除"
                 }
+                self.lastTrashedRows = selected.filter { removedIDs.contains($0.id) }
+                self.trashUndo = TrashUndoOffer.make(items: summary.trashedItems, message: message)
+                self.bannerMessage = message
+            }
+        }
+    }
+
+    /// Puts the last batch back where it was and lists those files again, unselected.
+    func undoLastTrash() {
+        guard let offer = trashUndo, !isRestoring else { return }
+        isRestoring = true
+        let trashed = offer.items
+        Task.detached(priority: .userInitiated) {
+            let result = TrashRestorer.restore(trashed)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                let restored = Set(result.restoredPaths)
+                let listed = Set(self.items.map(\.path))
+                let rows = self.lastTrashedRows
+                    .filter { restored.contains($0.path) && !listed.contains($0.path) }
+                    .map { row -> LargeFileItem in
+                        var copy = row
+                        copy.isSelected = false
+                        return copy
+                    }
+                self.items.append(contentsOf: rows)
+                self.lastTrashedRows = []
+                self.trashUndo = nil
+                self.isRestoring = false
+                let banner = TrashUndoOffer.restoreBanner(result, note: "已重新列出")
+                self.bannerKind = banner.kind
+                self.bannerMessage = banner.message
             }
         }
     }
@@ -187,6 +226,7 @@ struct LargeFileCleanerView: View {
     @ObservedObject var viewModel: LargeFileCleanerViewModel
     @State private var showTrashConfirm = false
     @State private var hoveredItemID: String?
+    @ObservedObject private var keyboard = ListKeyboardNavigator.shared
 
     private static let dateFormatter: DateFormatter = {
         let df = DateFormatter()
@@ -206,6 +246,12 @@ struct LargeFileCleanerView: View {
                     message: msg,
                     kind: viewModel.bannerKind,
                     autoDismissSeconds: 8,
+                    actions: TrashUndoOffer.bannerActions(
+                        for: viewModel.trashUndo,
+                        message: msg,
+                        isRestoring: viewModel.isRestoring,
+                        onUndo: { viewModel.undoLastTrash() }
+                    ),
                     onDismiss: { viewModel.bannerMessage = nil }
                 )
             }
@@ -425,15 +471,24 @@ struct LargeFileCleanerView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ForEach(viewModel.filteredItems) { item in
-                            fileRow(item)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 4) {
+                            ForEach(viewModel.filteredItems) { item in
+                                fileRow(item)
+                                    .id(item.path)
+                            }
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                    .scrollsToKeyboardHighlight(proxy, highlightedPath: keyboard.highlightedPath)
                 }
+                .keyboardNavigableList(
+                    id: "large_file",
+                    rowPaths: viewModel.filteredItems.map(\.path),
+                    onReturn: { path in viewModel.toggleSelection(id: path) }
+                )
             }
         }
     }
@@ -512,6 +567,7 @@ struct LargeFileCleanerView: View {
                         : (isHovered ? Color.primary.opacity(0.055) : Color.primary.opacity(0.025))
                 )
         )
+        .keyboardHighlight(keyboard.highlightedPath == item.path)
         .contentShape(Rectangle())
         .onHover { hovering in
             hoveredItemID = hovering ? item.id : (hoveredItemID == item.id ? nil : hoveredItemID)
@@ -522,6 +578,7 @@ struct LargeFileCleanerView: View {
             }
         }
         .onTapGesture {
+            keyboard.highlight(item.path)
             viewModel.toggleSelection(id: item.id)
         }
         .fileContextMenu(path: item.path)
@@ -533,7 +590,7 @@ struct LargeFileCleanerView: View {
                 Text("共发现 \(viewModel.items.count) 个大文件 · 总计 \(ByteFormatter.formatBytes(viewModel.totalBytes))")
                     .font(.app(.body, weight: .medium))
                     .foregroundColor(.primary)
-                Text("默认不自动勾选 · 悬停按空格键可快速预览，右键支持更多操作")
+                Text("默认不自动勾选 · ↑↓ 选择，空格预览，回车勾选，右键更多操作")
                     .font(.app(.caption2))
                     .foregroundColor(.secondary)
             }

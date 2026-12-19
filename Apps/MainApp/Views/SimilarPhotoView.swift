@@ -20,6 +20,12 @@ final class SimilarPhotoViewModel: ObservableObject {
     @Published var isTrashing = false
     @Published var bannerMessage: String?
     @Published var bannerKind: StatusBannerKind = .success
+    /// The last batch moved to the Trash, offered back on the banner.
+    @Published var trashUndo: TrashUndoOffer?
+    @Published private(set) var isRestoring = false
+    /// The groups as they were before the last batch went to the Trash, to rebuild them when
+    /// the files are put back.
+    private var groupsBeforeTrash: [SimilarPhotoGroup] = []
 
     private var scanTask: Task<Void, Never>?
 
@@ -69,6 +75,7 @@ final class SimilarPhotoViewModel: ObservableObject {
         wasCancelled = false
         groups = []
         bannerMessage = nil
+        trashUndo = nil
 
         let roots = customRootPath.map { [$0] }
         let scanner = SimilarPhotoScanner(scanRoots: roots, sensitivity: sensitivity)
@@ -137,6 +144,7 @@ final class SimilarPhotoViewModel: ObservableObject {
             .flatMap { $0.photos.filter(\.isSelected) }
         guard !selected.isEmpty, !isTrashing else { return }
         isTrashing = true
+        groupsBeforeTrash = groups
         Task.detached(priority: .userInitiated) {
             let summary = SimilarPhotoScanner.trashPhotos(selected)
             await MainActor.run { [weak self] in
@@ -149,13 +157,60 @@ final class SimilarPhotoViewModel: ObservableObject {
                 }
                 self.groups.removeAll { $0.photos.count <= 1 }
                 self.isTrashing = false
+                let message: String
                 if summary.failedPaths.isEmpty {
                     self.bannerKind = .success
-                    self.bannerMessage = "已将 \(summary.removedCount) 张相似照片移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))"
+                    message = "已将 \(summary.removedCount) 张相似照片移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))"
                 } else {
                     self.bannerKind = .warning
-                    self.bannerMessage = "已移至废纸篓 \(summary.removedCount) 张照片，另有 \(summary.failedPaths.count) 张因权限受限未能移除"
+                    message = "已移至废纸篓 \(summary.removedCount) 张照片，另有 \(summary.failedPaths.count) 张因权限受限未能移除"
                 }
+                self.trashUndo = TrashUndoOffer.make(items: summary.trashedItems, message: message)
+                self.bannerMessage = message
+            }
+        }
+    }
+
+    /// Puts the last batch back where it was and shows those files in their groups again,
+    /// unselected. Selections made since then are kept.
+    func undoLastTrash() {
+        guard let offer = trashUndo, !isRestoring else { return }
+        isRestoring = true
+        let trashed = offer.items
+        Task.detached(priority: .userInitiated) {
+            let result = TrashRestorer.restore(trashed)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                let restored = Set(result.restoredPaths)
+                let trashedPaths = Set(trashed.map(\.originalPath))
+                var currentSelection: [String: Bool] = [:]
+                for group in self.groups {
+                    for item in group.photos {
+                        currentSelection[item.path] = item.isSelected
+                    }
+                }
+                var rebuilt = self.groupsBeforeTrash
+                for idx in rebuilt.indices {
+                    rebuilt[idx].photos = rebuilt[idx].photos.compactMap { item -> SimilarPhotoItem? in
+                        var copy = item
+                        if restored.contains(item.path) {
+                            copy.isSelected = false
+                            return copy
+                        }
+                        // Still in the Trash: leave it out.
+                        if trashedPaths.contains(item.path) { return nil }
+                        // A kept copy whose group left the list once it had no duplicates.
+                        copy.isSelected = currentSelection[item.path] ?? false
+                        return copy
+                    }
+                }
+                self.groups = rebuilt.filter { $0.photos.count > 1 }
+                self.groupsBeforeTrash = []
+                self.trashUndo = nil
+                self.isRestoring = false
+                let banner = TrashUndoOffer.restoreBanner(result, note: "已重新列出")
+                self.bannerKind = banner.kind
+                self.bannerMessage = banner.message
             }
         }
     }
@@ -171,6 +226,7 @@ struct SimilarPhotoView: View {
     @ObservedObject var viewModel: SimilarPhotoViewModel
     @State private var showTrashConfirm = false
     @State private var compareContext: PhotoCompareContext?
+    @ObservedObject private var keyboard = ListKeyboardNavigator.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -182,6 +238,12 @@ struct SimilarPhotoView: View {
                     message: msg,
                     kind: viewModel.bannerKind,
                     autoDismissSeconds: 8,
+                    actions: TrashUndoOffer.bannerActions(
+                        for: viewModel.trashUndo,
+                        message: msg,
+                        isRestoring: viewModel.isRestoring,
+                        onUndo: { viewModel.undoLastTrash() }
+                    ),
                     onDismiss: { viewModel.bannerMessage = nil }
                 )
             }
@@ -194,7 +256,7 @@ struct SimilarPhotoView: View {
                 ScanStartView(
                     icon: "photo.on.rectangle.angled",
                     title: "查找连拍和相似的照片",
-                    detail: "在本机比对照片画面，把相似的照片归为一组，并推荐最清晰的一张保留。每组至少保留一张，选中的照片会移到废纸篓，可以恢复。",
+                    detail: "在本机比对照片画面，把相似的照片归为一组，并推荐最清晰的一张保留。每组至少保留一张，选中的照片会移到废纸篓，可以恢复。\n\n只比对文件夹里的图片文件，不包括「照片」App 图库里的照片：那些照片请在「照片」App 里整理。",
                     folders: ["图片", "桌面", "下载"],
                     onStart: { viewModel.startScan() },
                     onChooseFolder: { viewModel.pickCustomFolder() }
@@ -339,21 +401,36 @@ struct SimilarPhotoView: View {
                         .foregroundStyle(ApplePalette.mintGradient)
                     Text("未发现相似照片")
                         .font(.app(.headline, weight: .semibold))
-                    Text("可尝试切换为「宽松」灵敏度，或选择包含连拍照片的文件夹")
+                    Text("可尝试切换为「宽松」灵敏度，或选择包含连拍照片的文件夹。")
                         .font(.app(.body))
+                        .foregroundColor(.secondary)
+                    Text("「照片」App 图库里的照片不在扫描范围内。")
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                     Spacer()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        ForEach(viewModel.groups) { group in
-                            photoGroupCard(group)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            ForEach(viewModel.groups) { group in
+                                photoGroupCard(group)
+                            }
                         }
+                        .padding(16)
                     }
-                    .padding(16)
+                    .scrollsToKeyboardHighlight(proxy, highlightedPath: keyboard.highlightedPath)
                 }
+                .keyboardNavigableList(
+                    id: "similar_photo",
+                    rowPaths: viewModel.groups.flatMap { $0.photos.map(\.path) },
+                    onReturn: { path in
+                        guard let group = viewModel.groups.first(where: { $0.photos.contains { $0.path == path } }) else { return }
+                        viewModel.togglePhotoSelection(groupID: group.id, photoID: path)
+                    },
+                    leftRightMove: true
+                )
             }
         }
     }
@@ -395,7 +472,9 @@ struct SimilarPhotoView: View {
                         photoTile(groupID: group.id, photo: photo)
                     }
                 }
-                .padding(.vertical, 2)
+                // Room for the keyboard highlight ring drawn just outside each tile.
+                .padding(.vertical, 4)
+                .padding(.horizontal, 3)
             }
         }
         .padding(12)
@@ -438,11 +517,16 @@ struct SimilarPhotoView: View {
                         lineWidth: 2
                     )
             )
+            .padding(3)
+            .keyboardHighlight(keyboard.highlightedPath == photo.path, cornerRadius: 10)
+            .padding(-3)
+            .id(photo.path)
             .contentShape(Rectangle())
             .onTapGesture(count: 2) {
                 compareContext = PhotoCompareContext(groupID: groupID, initialRightPhotoID: photo.id)
             }
             .onTapGesture {
+                keyboard.highlight(photo.path)
                 viewModel.togglePhotoSelection(groupID: groupID, photoID: photo.id)
             }
             .onHover { hovering in

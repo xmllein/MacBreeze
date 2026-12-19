@@ -145,6 +145,7 @@ public struct LargeFileScanner: Sendable {
         var removedCount = 0
         var freedBytes: UInt64 = 0
         var failedPaths: [String] = []
+        var trashedItems: [TrashedItem] = []
 
         for item in items where item.isSelected {
             guard PathSafetyGuard.isSafeUserPath(item.path) else {
@@ -159,6 +160,9 @@ public struct LargeFileScanner: Sendable {
             do {
                 var resultingURL: NSURL?
                 try fm.trashItem(at: URL(fileURLWithPath: item.path), resultingItemURL: &resultingURL)
+                if let trashedPath = resultingURL?.path {
+                    trashedItems.append(TrashedItem(originalPath: item.path, trashedPath: trashedPath))
+                }
                 removedCount += 1
                 freedBytes &+= item.sizeBytes
             } catch {
@@ -169,7 +173,8 @@ public struct LargeFileScanner: Sendable {
         return LargeFileCleanSummary(
             removedCount: removedCount,
             freedBytes: freedBytes,
-            failedPaths: failedPaths
+            failedPaths: failedPaths,
+            trashedItems: trashedItems
         )
     }
 

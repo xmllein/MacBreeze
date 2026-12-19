@@ -509,12 +509,23 @@ enum StatusBannerKind {
     }
 }
 
+/// A button shown at the trailing end of an `InlineStatusBanner`, such as *撤销*.
+struct BannerAction: Identifiable {
+    let title: String
+    let action: () -> Void
+
+    var id: String { title }
+}
+
 /// Dismissible status banner with optional auto-dismiss timer.
 struct InlineStatusBanner: View {
     let message: String
     var kind: StatusBannerKind = .success
     /// Only success and info banners go away on their own; warnings and errors stay until closed.
+    /// A banner with actions stays until closed too, so its *撤销* button does not vanish
+    /// before the user gets to it.
     var autoDismissSeconds: Double? = 8
+    var actions: [BannerAction] = []
     let onDismiss: () -> Void
 
     var body: some View {
@@ -528,6 +539,12 @@ struct InlineStatusBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             Spacer(minLength: 8)
+            ForEach(actions) { item in
+                Button(item.title, action: item.action)
+                    .font(.app(.caption, weight: .medium))
+                    .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 10, verticalPadding: 4))
+                    .fixedSize()
+            }
             Button {
                 onDismiss()
             } label: {
@@ -550,7 +567,7 @@ struct InlineStatusBanner: View {
             alignment: .bottom
         )
         .task(id: message) {
-            guard kind == .success || kind == .info else { return }
+            guard kind == .success || kind == .info, actions.isEmpty else { return }
             guard let delay = autoDismissSeconds, delay > 0 else { return }
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             if !Task.isCancelled {
