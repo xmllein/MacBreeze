@@ -105,6 +105,17 @@ public final class SimilarPhotoScanner: Sendable {
 
     /// Computes 64-bit difference hash (dHash) and Laplacian sharpness score from a CGImage.
     public static func computePerceptualFingerprint(from image: CGImage) -> (dHash: UInt64, sharpness: Double) {
+        let result = fingerprint(from: image)
+        return (result.dHash, result.sharpness)
+    }
+
+    /// Below this spread of gray levels (out of 255) an image is a flat fill: a solid color, a blank
+    /// page or a fully transparent PNG. Such images all hash alike without looking alike, so they
+    /// are left out instead of piling up into one huge "similar" group.
+    static let minimumContrast = 8
+
+    /// The dHash and sharpness, plus the spread between the darkest and lightest gray level.
+    static func fingerprint(from image: CGImage) -> (dHash: UInt64, sharpness: Double, contrast: Int) {
         // 1. 9x8 grayscale for 64-bit horizontal gradient dHash
         let hashW = 9
         let hashH = 8
@@ -151,6 +162,13 @@ public final class SimilarPhotoScanner: Sendable {
             sCtx.draw(image, in: CGRect(x: 0, y: 0, width: sharpSize, height: sharpSize))
         }
 
+        var darkest: UInt8 = 255
+        var lightest: UInt8 = 0
+        for value in small {
+            darkest = min(darkest, value)
+            lightest = max(lightest, value)
+        }
+
         var sum: Double = 0
         var sumSq: Double = 0
         let innerCount = Double((sharpSize - 2) * (sharpSize - 2))
@@ -172,7 +190,7 @@ public final class SimilarPhotoScanner: Sendable {
         let mean = sum / max(1, innerCount)
         let variance = max(0, (sumSq / max(1, innerCount)) - mean * mean)
 
-        return (hash, variance)
+        return (hash, variance, Int(lightest) - Int(darkest))
     }
 
     @inline(__always)
@@ -294,7 +312,8 @@ public final class SimilarPhotoScanner: Sendable {
             return nil
         }
 
-        let (dHash, sharpness) = computePerceptualFingerprint(from: thumb)
+        let (dHash, sharpness, contrast) = fingerprint(from: thumb)
+        guard contrast >= minimumContrast else { return nil }
         return SimilarPhotoItem(
             path: candidate.path,
             sizeBytes: candidate.sizeBytes,
@@ -306,51 +325,70 @@ public final class SimilarPhotoScanner: Sendable {
         )
     }
 
+    /// Groups photos whose hashes lie within `maxHammingDistance` of a group's first photo.
+    ///
+    /// Each group is measured against one anchor rather than chained photo to photo, so a run of
+    /// slightly different pictures cannot snowball into one group of thousands. Photos with the
+    /// very same hash are compared once, and nothing is kept per pair, so memory stays linear in
+    /// the number of photos. Returns no groups if the task is cancelled midway.
     static func clusterPhotos(_ items: [SimilarPhotoItem], maxHammingDistance: Int) -> [SimilarPhotoGroup] {
-        let n = items.count
-        guard n > 1 else { return [] }
+        guard items.count > 1 else { return [] }
 
-        var parent = Array(0..<n)
-        func find(_ x: Int) -> Int {
-            var cur = x
-            while parent[cur] != cur {
-                parent[cur] = parent[parent[cur]]
-                cur = parent[cur]
-            }
-            return cur
+        var membersByHash: [UInt64: [Int]] = [:]
+        for (index, item) in items.enumerated() {
+            membersByHash[item.dHash, default: []].append(index)
         }
-        func union(_ a: Int, _ b: Int) {
-            let ra = find(a)
-            let rb = find(b)
-            if ra != rb { parent[ra] = rb }
+        // Bigger sets of identical hashes go first so they anchor their groups.
+        let entries = membersByHash.sorted { lhs, rhs in
+            lhs.value.count != rhs.value.count ? lhs.value.count > rhs.value.count : lhs.key < rhs.key
         }
+        let hashes = entries.map(\.key)
+        let photoCounts = entries.map(\.value.count)
 
-        var pairDistances: [Int: [Int]] = [:]
+        // Entry indices for each group (anchor first) and the summed distance of its photos to the anchor.
+        var clusters: [(entries: [Int], distanceSum: Int)] = []
+        var cancelled = false
+        var remaining = Array(hashes.indices)
+        var remainingCount = remaining.count
 
-        for i in 0..<(n - 1) {
-            let hi = items[i].dHash
-            for j in (i + 1)..<n {
-                let dist = hammingDistance(hi, items[j].dHash)
-                if dist <= maxHammingDistance {
-                    union(i, j)
-                    pairDistances[i, default: []].append(dist)
+        remaining.withUnsafeMutableBufferPointer { rest in
+            hashes.withUnsafeBufferPointer { hash in
+                while remainingCount > 0 {
+                    if Task.isCancelled {
+                        cancelled = true
+                        return
+                    }
+                    let anchor = rest[0]
+                    let anchorHash = hash[anchor]
+                    var members = [anchor]
+                    var distanceSum = 0
+                    var kept = 0
+                    for slot in 1..<remainingCount {
+                        let candidate = rest[slot]
+                        let distance = (anchorHash ^ hash[candidate]).nonzeroBitCount
+                        if distance <= maxHammingDistance {
+                            members.append(candidate)
+                            distanceSum += distance * photoCounts[candidate]
+                        } else {
+                            rest[kept] = candidate
+                            kept += 1
+                        }
+                    }
+                    remainingCount = kept
+                    clusters.append((members, distanceSum))
                 }
             }
         }
-
-        var buckets: [Int: [Int]] = [:]
-        for i in 0..<n {
-            buckets[find(i), default: []].append(i)
-        }
+        if cancelled { return [] }
 
         var groups: [SimilarPhotoGroup] = []
-        for (_, indices) in buckets where indices.count > 1 {
-            let photos = indices.map { items[$0] }
-            let dists = indices.flatMap { pairDistances[$0] ?? [] }
-            let avgDist = dists.isEmpty ? 0.0 : Double(dists.reduce(0, +)) / Double(dists.count)
+        for cluster in clusters {
+            let photos = cluster.entries.flatMap { entries[$0].value.map { items[$0] } }
+            guard photos.count > 1 else { continue }
+            let avgDist = Double(cluster.distanceSum) / Double(photos.count - 1)
             let simPercent = max(50, min(100, Int(((64.0 - avgDist) / 64.0 * 100.0).rounded())))
 
-            let groupID = photos.map(\.path).sorted().first ?? UUID().uuidString
+            let groupID = photos.lazy.map(\.path).min() ?? UUID().uuidString
             var group = SimilarPhotoGroup(id: groupID, similarityPercent: simPercent, photos: photos)
             group.selectBestShotToKeep()
             groups.append(group)

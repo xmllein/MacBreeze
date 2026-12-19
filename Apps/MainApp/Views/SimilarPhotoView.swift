@@ -467,7 +467,8 @@ struct SimilarPhotoView: View {
             }
 
             ScrollView(.horizontal, showsIndicators: group.photos.count > 4) {
-                HStack(spacing: 12) {
+                // Lazy, so a large group only loads the thumbnails in view.
+                LazyHStack(spacing: 12) {
                     ForEach(group.photos) { photo in
                         photoTile(groupID: group.id, photo: photo)
                     }
@@ -704,7 +705,7 @@ private struct PhotoGroupCompareSheet: View {
 
                 // Filmstrip Switcher
                 ScrollView(.horizontal, showsIndicators: group.photos.count > 6) {
-                    HStack(spacing: 10) {
+                    LazyHStack(spacing: 10) {
                         ForEach(group.photos) { photo in
                             let isLeft = photo.id == leftPhoto?.id
                             let isRight = photo.id == rightPhoto?.id
