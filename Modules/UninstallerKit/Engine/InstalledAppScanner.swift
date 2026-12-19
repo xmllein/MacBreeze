@@ -45,7 +45,9 @@ public struct InstalledAppScanner: Sendable {
         return (name, bundleID, version)
     }
 
-    public func scanInstalledApps() async -> [InstalledApp] {
+    /// Every installed app with its metadata but without its size (`bundleSizeBytes` is 0),
+    /// sorted by name. Fast enough to show the list at once; sizes come from `bundleSize(at:)`.
+    public func listInstalledApps() async -> [InstalledApp] {
         let runningBundleIDs = Set(
             NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
         )
@@ -69,41 +71,52 @@ public struct InstalledAppScanner: Sendable {
         }
 
         let excludeApple = excludeAppleApps
-        return await withTaskGroup(of: InstalledApp?.self, returning: [InstalledApp].self) { group in
-            for bundlePath in candidatePaths {
-                group.addTask {
-                    if Task.isCancelled { return nil }
-                    let meta = Self.readBundleMetadata(at: bundlePath)
-                    if excludeApple, let bid = meta.bundleID, bid.hasPrefix("com.apple.") {
-                        return nil
-                    }
-                    // Never list ourselves for self-uninstall
-                    if meta.bundleID == "com.macbreeze.main" {
-                        return nil
-                    }
-                    let summary = FastDirectoryWalker.scanDirectory(at: bundlePath, maxTopEntries: 1)
-                    let attrs = try? FileManager.default.attributesOfItem(atPath: bundlePath)
-                    let modDate = attrs?[.modificationDate] as? Date
-                    let isRunning = runningBundlePaths.contains(bundlePath)
-                        || (meta.bundleID.map { runningBundleIDs.contains($0) } ?? false)
+        var apps: [InstalledApp] = []
+        for bundlePath in candidatePaths {
+            if Task.isCancelled { break }
+            let meta = Self.readBundleMetadata(at: bundlePath)
+            if excludeApple, let bid = meta.bundleID, bid.hasPrefix("com.apple.") {
+                continue
+            }
+            // Never list ourselves for self-uninstall
+            if meta.bundleID == "com.macbreeze.main" {
+                continue
+            }
+            let attrs = try? fm.attributesOfItem(atPath: bundlePath)
+            let modDate = attrs?[.modificationDate] as? Date
+            let isRunning = runningBundlePaths.contains(bundlePath)
+                || (meta.bundleID.map { runningBundleIDs.contains($0) } ?? false)
 
-                    return InstalledApp(
-                        name: meta.name,
-                        bundleIdentifier: meta.bundleID,
-                        version: meta.version,
-                        bundlePath: bundlePath,
-                        bundleSizeBytes: summary.totalBytes,
-                        isRunning: isRunning,
-                        lastModifiedDate: modDate
-                    )
+            apps.append(InstalledApp(
+                name: meta.name,
+                bundleIdentifier: meta.bundleID,
+                version: meta.version,
+                bundlePath: bundlePath,
+                bundleSizeBytes: 0,
+                isRunning: isRunning,
+                lastModifiedDate: modDate
+            ))
+        }
+        return apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Total size of an app bundle on disk. Slow for large apps; call it off the main thread.
+    public static func bundleSize(at bundlePath: String) -> UInt64 {
+        FastDirectoryWalker.scanDirectory(at: bundlePath, maxTopEntries: 1).totalBytes
+    }
+
+    /// Every installed app with its size, largest first.
+    public func scanInstalledApps() async -> [InstalledApp] {
+        let listed = await listInstalledApps()
+        return await withTaskGroup(of: InstalledApp.self, returning: [InstalledApp].self) { group in
+            for app in listed {
+                group.addTask {
+                    app.withBundleSize(Self.bundleSize(at: app.bundlePath))
                 }
             }
-
             var apps: [InstalledApp] = []
             for await app in group {
-                if let app {
-                    apps.append(app)
-                }
+                apps.append(app)
             }
             return apps.sorted { $0.bundleSizeBytes > $1.bundleSizeBytes }
         }

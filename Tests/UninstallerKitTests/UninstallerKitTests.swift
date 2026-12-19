@@ -64,6 +64,40 @@ final class UninstallerKitTests: XCTestCase {
         XCTAssertEqual(alerts.first?.leftovers.count, 1)
     }
 
+    func testListInstalledAppsReturnsAppsByNameWithoutSizesAndBundleSizeMeasuresThem() async throws {
+        let fm = FileManager.default
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("AppListTest-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: tempRoot) }
+
+        func makeApp(_ folder: String, name: String, bundleID: String, payloadBytes: Int) throws {
+            let contents = tempRoot.appendingPathComponent("\(folder).app/Contents")
+            try fm.createDirectory(at: contents, withIntermediateDirectories: true)
+            let plist: [String: Any] = ["CFBundleName": name, "CFBundleIdentifier": bundleID]
+            let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            try data.write(to: contents.appendingPathComponent("Info.plist"))
+            try Data(repeating: 0x11, count: payloadBytes).write(to: contents.appendingPathComponent("payload.bin"))
+        }
+        try makeApp("Zebra", name: "Zebra", bundleID: "com.acme.zebra", payloadBytes: 64 * 1024)
+        try makeApp("alpha", name: "alpha", bundleID: "com.acme.alpha", payloadBytes: 1024)
+        try makeApp("Notes", name: "Notes", bundleID: "com.apple.Notes", payloadBytes: 1024)
+
+        let scanner = InstalledAppScanner(searchDirectories: [tempRoot.path], excludeAppleApps: true)
+        let listed = await scanner.listInstalledApps()
+
+        XCTAssertEqual(listed.map(\.name), ["alpha", "Zebra"])
+        XCTAssertTrue(listed.allSatisfy { $0.bundleSizeBytes == 0 })
+
+        let zebra = try XCTUnwrap(listed.last)
+        let size = InstalledAppScanner.bundleSize(at: zebra.bundlePath)
+        XCTAssertGreaterThanOrEqual(size, 64 * 1024)
+        let sized = zebra.withBundleSize(size)
+        XCTAssertEqual(sized.bundleSizeBytes, size)
+        XCTAssertEqual(sized.id, zebra.id)
+
+        let scanned = await scanner.scanInstalledApps()
+        XCTAssertEqual(scanned.first?.name, "Zebra", "scanInstalledApps still sorts largest first")
+    }
+
     func testUninstallSafetyGuardRejectsSystemPaths() {
         XCTAssertFalse(PathSafetyGuard.isSafeUninstallAppPath("/System/Applications/Safari.app"))
         XCTAssertFalse(PathSafetyGuard.isSafeUninstallAppPath("/Applications"))

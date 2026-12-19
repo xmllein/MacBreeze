@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cleaning shows its progress and can be stopped.** The Smart Scan bottom bar shows how many items are done and how much space is freed, and *停止清理* stops before the next item. The summary says the clean was stopped and how many items were not touched. A clean that finishes while you are on another page is shown the next time you open Smart Scan.
 
 ### Changed
+- **The Uninstaller lists apps at once.** It used to wait until it had measured the size of every app, which took a long time with large apps such as Xcode. Apps now appear right away and each size fills in once it is measured. The list can be sorted by name (the default) or by size, and the confirmation leaves the total out until the app's size is known.
+- **Cleaning a trashed app's leftovers asks first in the main window too.** *清理残留…* opens a confirmation with the number of items and their size, as the menu bar already did.
+- **The Uninstaller's empty list says why.** With no third-party apps it explains that Apple's own apps are not listed; with no search match it names the search text.
+- **The menu bar preview in Settings shows this Mac's readings.** It used to show fixed sample numbers (18%, 54%, ↑ 12 K/s); it now samples CPU, memory and network every two seconds while Settings is open.
+- **Plainer wording.** Settings, Startup Items and the Uninstaller no longer show *Full Disk Access*, *Privileged Helper*, *LaunchAgents*, *.plist* or *沙盒容器*. The Startup Items confirmation now says the item stops at once and its file can be restored from the Trash.
 - **The sidebar is on every page, including the overview.** The home screen used to be a narrow panel without the sidebar that slid a tool drawer open, while every tool page had a sidebar; now the overview (*概览*) is a page in the main window like the others, with disk space, the Smart Scan button, all tools and quick scans. The compact window mode and its window animation are gone. The sidebar hides and shows with ⌃⌘S on every page.
 - **Back goes to the previous page.** Every page has the same header with a back button, and ⌘[ (*导航 → 返回上一页*) does the same; it used to always return home. Smart Scan's own top bar and the summary page without a header now use that header too, and a running scan has a *停止扫描* button there.
 - **One type scale.** Text uses six levels from the new `DesignKit` module instead of about a dozen hard-coded sizes, in the main window and the menu bar popover alike.
@@ -41,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **The Uninstaller shows each app's own icon.** The app list, the details header and the app's own row used to show the generic app icon; the icon is now read from the app's bundle, with the system icon as a fallback.
+- **Startup Items show the icon of the app each item belongs to.** MacBreeze finds the app from the item's program path, its `AssociatedBundleIdentifiers` or its label, and dims the icon when the item is disabled. Items that belong to no app keep the generic badge.
 
 ## [0.1.0] - 2026-12-18
 
