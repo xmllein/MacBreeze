@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **The Uninstaller shows each app's own icon.** The app list, the details header and the app's own row used to show the generic app icon; the icon is now read from the app's bundle, with the system icon as a fallback.
+- **Startup Items show the icon of the app each item belongs to.** MacBreeze finds the app from the item's program path, its `AssociatedBundleIdentifiers` or its label, and dims the icon when the item is disabled. Items that belong to no app keep the generic badge.
 
 ## [0.1.0] - 2026-12-18
 

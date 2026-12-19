@@ -12,6 +12,9 @@ final class StartupManagerViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var bannerMessage: String?
     @Published var bannerKind: StatusBannerKind = .info
+    /// The app each item belongs to (item id → `.app` path), for its icon. Items with no
+    /// app found keep the generic badge.
+    @Published var appBundlePaths: [String: String] = [:]
 
     private let manager = StartupManager()
 
@@ -35,8 +38,16 @@ final class StartupManagerViewModel: ObservableObject {
         let mgr = manager
         Task.detached(priority: .userInitiated) {
             let scanned = mgr.scanAll()
+            var paths: [String: String] = [:]
+            for item in scanned {
+                if let appPath = StartupItemAppResolver.appBundlePath(for: item) {
+                    paths[item.id] = appPath
+                }
+            }
+            let resolved = paths
             await MainActor.run { [weak self] in
                 self?.items = scanned
+                self?.appBundlePaths = resolved
                 self?.isLoading = false
             }
         }
@@ -225,13 +236,24 @@ struct StartupManagerView: View {
     private func startupRow(_ item: StartupItem) -> some View {
         let isHovered = hoveredItemID == item.id
         return HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill((item.isEnabled ? Color.orange : Color.secondary).opacity(0.14))
+            if let appPath = viewModel.appBundlePaths[item.id] {
+                Image(nsImage: DownsampledAppIconCache.shared.icon(forFile: appPath, pointSize: 34))
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
                     .frame(width: 34, height: 34)
-                Image(systemName: item.isEditable ? "power.circle.fill" : "lock.shield.fill")
-                    .font(.app(.headline))
-                    .foregroundColor(item.isEnabled ? .orange : .secondary)
+                    .saturation(item.isEnabled ? 1 : 0)
+                    .opacity(item.isEnabled ? 1 : 0.6)
+                    .help(appPath)
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill((item.isEnabled ? Color.orange : Color.secondary).opacity(0.14))
+                        .frame(width: 34, height: 34)
+                    Image(systemName: item.isEditable ? "power.circle.fill" : "lock.shield.fill")
+                        .font(.app(.headline))
+                        .foregroundColor(item.isEnabled ? .orange : .secondary)
+                }
             }
 
             VStack(alignment: .leading, spacing: 2.5) {
@@ -301,5 +323,60 @@ struct StartupManagerView: View {
         .fileContextMenu(path: item.plistPath, canTrash: item.isEditable) {
             pendingTrashItem = item
         }
+    }
+}
+
+/// Finds the app a launch agent or daemon belongs to, so its row can show that app's icon
+/// instead of a generic badge.
+enum StartupItemAppResolver {
+    static func appBundlePath(for item: StartupItem) -> String? {
+        // The program usually lives inside its app, e.g.
+        // /Applications/Foo.app/Contents/Library/LaunchServices/helper.
+        if let executable = item.executablePath, let bundle = outermostAppBundle(in: executable) {
+            return bundle
+        }
+        // Agents registered with SMAppService keep their plist inside the app.
+        if let bundle = outermostAppBundle(in: item.plistPath) {
+            return bundle
+        }
+        // The key macOS itself uses to show an item under its app in Login Items.
+        for bundleID in associatedBundleIdentifiers(plistPath: item.plistPath) {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                return url.path
+            }
+        }
+        // Labels often extend the app's bundle id (com.vendor.app.helper); try shorter
+        // prefixes, but never fewer than three parts, so "com.vendor" alone never matches.
+        var parts = item.label.split(separator: ".").map(String.init)
+        while parts.count >= 3 {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: parts.joined(separator: ".")) {
+                return url.path
+            }
+            parts.removeLast()
+        }
+        return nil
+    }
+
+    /// The first `.app` folder in `path`, so a helper app nested inside another app resolves
+    /// to the app the user knows.
+    private static func outermostAppBundle(in path: String) -> String? {
+        let components = (path as NSString).pathComponents
+        guard let index = components.firstIndex(where: { $0.lowercased().hasSuffix(".app") }) else {
+            return nil
+        }
+        let bundle = NSString.path(withComponents: Array(components[...index]))
+        return FileManager.default.fileExists(atPath: bundle) ? bundle : nil
+    }
+
+    private static func associatedBundleIdentifiers(plistPath: String) -> [String] {
+        guard let data = FileManager.default.contents(atPath: plistPath),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any]
+        else {
+            return []
+        }
+        if let single = plist["AssociatedBundleIdentifiers"] as? String {
+            return [single]
+        }
+        return plist["AssociatedBundleIdentifiers"] as? [String] ?? []
     }
 }
