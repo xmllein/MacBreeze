@@ -111,7 +111,7 @@ final class PrivilegedHelperDelegate: NSObject, NSXPCListenerDelegate, Privilege
 
     func ping(withReply reply: @escaping @Sendable (String) -> Void) {
         resetIdleTimer()
-        reply("0.1.0")
+        reply("0.2.0")
     }
 
     func removeItems(atPaths paths: [String], withReply reply: @escaping @Sendable (Int64, String?) -> Void) {

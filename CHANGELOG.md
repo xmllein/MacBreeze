@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
 ### Added
 - **A hardware page.** *硬件信息* in the sidebar shows this Mac's model and macOS version, the chip with its performance and efficiency cores, the graphics, memory, the startup disk with free space, each display's resolution, and the battery's charge, cycle count and maximum capacity (marked *建议检查* below 80%). *拷贝信息* copies it all as text. Everything is read straight from the system (sysctl, IOKit, Metal), without running `system_profiler`. The menu bar popover's disk card and the menu bar's right-click menu link to it.
 - **English interface.** The main window, the menu bar popover and menu, alerts, banners and the built-in Smart Scan rule names are now in English on a Mac set to English, and in Simplified Chinese on a Mac set to Chinese. With any other language, the app uses whichever of the two comes first in the Mac's preferred languages, and Chinese if neither is listed. Dates follow the Mac's region instead of always using the Chinese format. Counts use singular and plural forms in English. The strings live in `Core/DesignKit/Resources/<language>.lproj`, and `scripts/build_app.sh` copies them into both apps; see *Translating the Interface* in CONTRIBUTING.
@@ -78,5 +80,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Smart Scan now cleans everything it counted. It used to stop after the 50 largest items of each rule.
 - The packaged app finds its cleanup rules and icon in `Contents/Resources`. It used to look for them at the path where it was built, which does not exist on other Macs.
 
-[Unreleased]: https://github.com/xmllein/MacBreeze/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/xmllein/MacBreeze/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/xmllein/MacBreeze/releases/tag/v0.2.0
 [0.1.0]: https://github.com/xmllein/MacBreeze/releases/tag/v0.1.0

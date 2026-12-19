@@ -107,7 +107,7 @@ make dev
 make bundle
 
 # 打包发布用的 DMG / ZIP / SHA256SUMS（签名和公证见 scripts/release.sh 顶部说明）
-make dist VERSION=v0.1.0
+make dist VERSION=v0.2.0
 ```
 
 <details>

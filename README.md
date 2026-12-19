@@ -109,7 +109,7 @@ make dev
 make bundle
 
 # Release DMG / ZIP / SHA256SUMS (signing and notarization: see the top of scripts/release.sh)
-make dist VERSION=v0.1.0
+make dist VERSION=v0.2.0
 ```
 
 <details>
