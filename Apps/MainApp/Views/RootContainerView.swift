@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Retains per-module ViewModels for the lifetime of the open MainApp window so switching
@@ -96,6 +97,13 @@ struct RootContainerView: View {
             if let route = note.object as? String, !route.isEmpty {
                 viewModel.handleDeepLink(route: route)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            // Free space shown in the sidebar and on the overview changes outside the app too
+            // (emptying the Trash in Finder, a large download), and the menu bar monitor may
+            // have been started or quit from the menu bar.
+            viewModel.refreshQuickHealth()
+            viewModel.refreshMenuBarAgentStatus()
         }
         .onChange(of: screenKey) { _ in
             // Clear stale Quick Look hover target when switching screens

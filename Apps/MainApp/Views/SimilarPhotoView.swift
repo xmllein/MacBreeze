@@ -672,6 +672,7 @@ private struct PhotoGroupCompareSheet: View {
                     }
                     .font(.app(.body, weight: .semibold))
                     .buttonStyle(ApplePrimaryButtonStyle(horizontalPadding: 16, verticalPadding: 6))
+                    .keyboardShortcut(.defaultAction)
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
@@ -786,6 +787,7 @@ private struct PhotoGroupCompareSheet: View {
             }
         }
         .frame(width: 860, height: 590)
+        .closesOnEscape(onClose)
         .onAppear {
             guard let group else { return }
             let defaultLeft = group.photos.first(where: \.isRecommendedKeep) ?? group.photos.first

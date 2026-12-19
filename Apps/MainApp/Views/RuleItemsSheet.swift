@@ -34,6 +34,8 @@ struct RuleItemsSheet: View {
             footer
         }
         .frame(width: 640, height: 520)
+        // Keeping or removing items applies at once, so Esc closes like 完成 does.
+        .closesOnEscape(onClose)
         .task(id: result.id) {
             let rule = result.rule
             let loaded = await Task.detached(priority: .userInitiated) {

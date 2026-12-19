@@ -232,7 +232,8 @@ struct MacBreezeApp: App {
     @NSApplicationDelegateAdaptor(MainAppDelegate.self) var appDelegate
     @StateObject private var viewModel = MainViewModel()
 
-    private static let toolShortcuts: [(id: String, title: String)] = [
+    /// The tools behind ⌘2 to ⌘9, in sidebar order. The sidebar shows the same shortcuts.
+    static let toolShortcuts: [(id: String, title: String)] = [
         ("large_file", String(localized: "大文件清理")),
         ("duplicate_file", String(localized: "重复文件清理")),
         ("similar_photo", String(localized: "相似照片清理")),

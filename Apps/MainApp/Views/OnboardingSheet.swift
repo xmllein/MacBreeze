@@ -124,6 +124,7 @@ struct OnboardingSheet: View {
         }
         .padding(24)
         .frame(width: 500)
+        .closesOnEscape(onFinish)
         .font(.app(.caption, weight: .medium))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             // The user comes back from System Settings after flipping a switch.
