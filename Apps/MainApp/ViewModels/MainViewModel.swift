@@ -509,12 +509,13 @@ final class MainViewModel: ObservableObject {
         let snapshot = results
         let excluded = Set(excludedItems.values.flatMap(\.keys))
         let cleaner = self.cleaner
-        cleanTask = Task {
+        cleanTask = Task { [weak self] in
             let summary = await cleaner.clean(results: snapshot, excludedPaths: excluded) { [weak self] progress in
                 Task { @MainActor [weak self] in
                     self?.applyCleanProgress(progress)
                 }
             }
+            guard let self else { return }
             self.isCleaning = false
             self.cleanProgress = nil
             self.cleanTask = nil
