@@ -120,6 +120,17 @@ struct AppSidebarView: View {
         }
     }
 
+    /// The menu shortcut that opens a page, shown in the row's tooltip so it can be learned.
+    private static func shortcut(for id: String) -> String? {
+        switch id {
+        case "home": return "⌘0"
+        case "smart_scan": return "⌘1"
+        case "settings": return "⌘,"
+        default:
+            return MacBreezeApp.toolShortcuts.firstIndex { $0.id == id }.map { "⌘\($0 + 2)" }
+        }
+    }
+
     private func sidebarRow(
         id: String,
         title: String,
@@ -129,6 +140,7 @@ struct AppSidebarView: View {
         action: @escaping () -> Void
     ) -> some View {
         let isHovered = hoveredRoute == id
+        let tooltip = Self.shortcut(for: id).map { "\(title) (\($0))" } ?? title
         return Button(action: action) {
             HStack(spacing: 9) {
                 Image(systemName: icon)
@@ -158,6 +170,9 @@ struct AppSidebarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(tooltip)
+        // VoiceOver says which page is open; the accent fill shows it only to the eye.
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering in
             hoveredRoute = hovering ? id : (hoveredRoute == id ? nil : hoveredRoute)
         }
@@ -188,20 +203,7 @@ struct AppSidebarView: View {
     }
 
     private var currentRouteID: String {
-        switch viewModel.screen {
-        case .home: return "home"
-        case .scanning, .results, .cleaned: return "smart_scan"
-        case .uninstaller: return "uninstaller"
-        case .spaceAnalyzer: return "space_analyze"
-        case .largeFiles: return "large_file"
-        case .startupManager: return "startup"
-        case .duplicateFiles: return "duplicate_file"
-        case .similarPhotos: return "similar_photo"
-        case .privacyGuard: return "privacy"
-        case .networkSpeed: return "network_speed"
-        case .hardware: return "hardware"
-        case .settings: return "settings"
-        }
+        viewModel.currentRouteID
     }
 }
 

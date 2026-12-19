@@ -499,7 +499,6 @@ private struct MenuBarMonitorSheet: View {
                     Button("关闭") {
                         onClose()
                     }
-                    .keyboardShortcut(.cancelAction)
                     .font(.app(.body, weight: .medium))
                     .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 14, verticalPadding: 7))
 
@@ -521,6 +520,8 @@ private struct MenuBarMonitorSheet: View {
         }
         .padding(24)
         .frame(width: 410)
+        // Esc closes it whether or not the monitor is running (only 关闭 had it before).
+        .closesOnEscape(onClose)
         .background(.regularMaterial)
     }
 
