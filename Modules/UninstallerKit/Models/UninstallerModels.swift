@@ -104,6 +104,19 @@ public struct InstalledApp: Identifiable, Sendable, Equatable, Hashable {
         self.isRunning = isRunning
         self.lastModifiedDate = lastModifiedDate
     }
+
+    /// A copy with `bundleSizeBytes` set, for sizes measured after the app was listed.
+    public func withBundleSize(_ bytes: UInt64) -> InstalledApp {
+        InstalledApp(
+            name: name,
+            bundleIdentifier: bundleIdentifier,
+            version: version,
+            bundlePath: bundlePath,
+            bundleSizeBytes: bytes,
+            isRunning: isRunning,
+            lastModifiedDate: lastModifiedDate
+        )
+    }
 }
 
 public struct TrashedAppAlert: Identifiable, Sendable, Equatable {

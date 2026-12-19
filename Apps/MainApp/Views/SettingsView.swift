@@ -1,6 +1,7 @@
 import AppKit
 import CoreKit
 import DesignKit
+import MonitorKit
 import PrivacyGuardKit
 import SwiftUI
 
@@ -12,6 +13,7 @@ struct SettingsView: View {
     @State private var hasFullDiskAccess: Bool = SystemPermissionChecker.hasFullDiskAccess()
     @State private var statusBanner: String?
     @StateObject private var helperManager = PrivilegedHelperManager()
+    @StateObject private var previewSampler = MenuBarPreviewSampler()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -58,6 +60,10 @@ struct SettingsView: View {
         }
         .onAppear {
             refreshSystemStates()
+            previewSampler.start()
+        }
+        .onDisappear {
+            previewSampler.stop()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             // The user may come back from System Settings → Login Items after approving the helper.
@@ -92,7 +98,7 @@ struct SettingsView: View {
 
             // Live Menu Bar Preview Strip
             HStack {
-                Text("菜单栏实时预览")
+                Text("菜单栏预览 · 本机实时读数")
                     .font(.app(.caption, weight: .medium))
                     .foregroundColor(.secondary)
                 Spacer()
@@ -188,7 +194,7 @@ struct SettingsView: View {
                 } else {
                     if menuBarSettings.showCPU {
                         VStack(spacing: 0) {
-                            Text("18%")
+                            Text(previewSampler.cpuText)
                                 .font(.app(.caption2, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                             if !menuBarSettings.compactMode {
@@ -203,7 +209,7 @@ struct SettingsView: View {
                     }
                     if menuBarSettings.showMemory {
                         VStack(spacing: 0) {
-                            Text("54%")
+                            Text(previewSampler.memoryText)
                                 .font(.app(.caption2, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                             if !menuBarSettings.compactMode {
@@ -218,8 +224,8 @@ struct SettingsView: View {
                     }
                     if menuBarSettings.showNetworkSpeed {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("↑ 12 K/s")
-                            Text("↓ 1.8 M/s")
+                            Text(previewSampler.uploadText)
+                            Text(previewSampler.downloadText)
                         }
                         .font(.system(size: 8, weight: .medium, design: .rounded))
                         .monospacedDigit()
@@ -275,7 +281,7 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text("完全磁盘访问权限 (Full Disk Access)")
+                        Text("完全磁盘访问权限")
                             .font(.app(.body, weight: .semibold))
                         ApplePillBadge(
                             text: hasFullDiskAccess ? "已授权" : "未授权",
@@ -284,7 +290,7 @@ struct SettingsView: View {
                     }
                     Text(
                         hasFullDiskAccess
-                            ? "已具备完整目录扫描与深度清理能力，Safari/Mail 及应用沙盒残留均可正常检测。"
+                            ? "已授权，可以扫描 Safari、邮件和各个应用自己的数据文件夹。"
                             : "尚未授予此权限，部分系统目录、浏览器缓存及废纸篓应用残留将无法读取。"
                     )
                     .font(.app(.caption))
@@ -385,7 +391,7 @@ struct SettingsView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text("特权助手 (Privileged Helper)")
+                    Text("特权助手")
                         .font(.app(.body, weight: .semibold))
                     ApplePillBadge(text: helperBadgeText, tint: helperTint)
                 }
@@ -551,5 +557,65 @@ struct SettingsView: View {
 
     private func saveMenuBarSettings() {
         menuBarSettings.save(broadcast: true)
+    }
+}
+
+/// Samples this Mac's CPU, memory and network every two seconds while Settings is open, so
+/// the menu bar preview shows real readings instead of made-up numbers.
+@MainActor
+final class MenuBarPreviewSampler: ObservableObject {
+    @Published private(set) var cpuPercent: Double?
+    @Published private(set) var memoryPercent: Double?
+    @Published private(set) var uploadBytesPerSec: Double?
+    @Published private(set) var downloadBytesPerSec: Double?
+
+    private let cpu = CPUMonitor()
+    private let memory = MemoryMonitor()
+    private let network = NetworkMonitor()
+    private var task: Task<Void, Never>?
+
+    var cpuText: String {
+        cpuPercent.map { "\(Int($0.rounded()))%" } ?? "–%"
+    }
+
+    var memoryText: String {
+        memoryPercent.map { "\(Int($0.rounded()))%" } ?? "–%"
+    }
+
+    var uploadText: String {
+        "↑ " + (uploadBytesPerSec.map(ByteFormatter.formatCompactSpeed) ?? "–")
+    }
+
+    var downloadText: String {
+        "↓ " + (downloadBytesPerSec.map(ByteFormatter.formatCompactSpeed) ?? "–")
+    }
+
+    func start() {
+        guard task == nil else { return }
+        // CPU and network readings are differences between two samples, so the first
+        // sample only primes them.
+        _ = cpu.sampleUsagePercent()
+        _ = network.sample()
+        memoryPercent = memory.sample().usagePercent
+        task = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard !Task.isCancelled, let self else { return }
+                self.sample()
+            }
+        }
+    }
+
+    func stop() {
+        task?.cancel()
+        task = nil
+    }
+
+    private func sample() {
+        cpuPercent = cpu.sampleUsagePercent()
+        memoryPercent = memory.sample().usagePercent
+        let speed = network.sample().current
+        uploadBytesPerSec = speed.uploadBytesPerSec
+        downloadBytesPerSec = speed.downloadBytesPerSec
     }
 }

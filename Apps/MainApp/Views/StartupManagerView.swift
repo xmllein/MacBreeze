@@ -95,7 +95,7 @@ struct StartupManagerView: View {
 
             if viewModel.isLoading {
                 Spacer()
-                ProgressView("正在读取系统启动项与 LaunchAgents...")
+                ProgressView("正在读取开机启动项…")
                     .controlSize(.small)
                     .font(.app(.body))
                 Spacer()
@@ -143,7 +143,7 @@ struct StartupManagerView: View {
             }
             Button("取消", role: .cancel) { pendingTrashItem = nil }
         } message: {
-            Text("该启动项的 .plist 配置文件将移至废纸篓并立即停止后台自启。")
+            Text("这个启动项会立即停止，开机时也不再自动运行。它的配置文件将移至废纸篓，可以从废纸篓恢复。")
         }
     }
 

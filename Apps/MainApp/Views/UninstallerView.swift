@@ -4,9 +4,26 @@ import DesignKit
 import SwiftUI
 import UninstallerKit
 
+enum AppSortOrder: String, CaseIterable, Identifiable {
+    case name
+    case size
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .name: return "按名称"
+        case .size: return "按大小"
+        }
+    }
+}
+
 @MainActor
 final class UninstallerViewModel: ObservableObject {
     @Published var apps: [InstalledApp] = []
+    /// Apps whose size has been measured. The list shows right away and sizes fill in.
+    @Published var sizedAppIDs: Set<String> = []
+    @Published var sortOrder: AppSortOrder = .name
     @Published var searchText: String = ""
     @Published var selectedAppID: String?
     @Published var leftovers: [AppLeftoverItem] = []
@@ -22,14 +39,44 @@ final class UninstallerViewModel: ObservableObject {
     private let uninstaller = AppUninstaller()
     private let trashWatcher = TrashAppWatcher()
     private var leftoverTask: Task<Void, Never>?
+    private var sizingTask: Task<Void, Never>?
+
+    var trimmedSearchText: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var filteredApps: [InstalledApp] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return apps }
-        return apps.filter {
+        let query = trimmedSearchText
+        let matching = query.isEmpty ? apps : apps.filter {
             $0.name.localizedCaseInsensitiveContains(query)
                 || ($0.bundleIdentifier?.localizedCaseInsensitiveContains(query) ?? false)
         }
+        switch sortOrder {
+        case .name:
+            return matching.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .size:
+            // Apps not measured yet go last, so the list does not jump as sizes arrive.
+            return matching.sorted { lhs, rhs in
+                let lhsSized = sizedAppIDs.contains(lhs.id)
+                let rhsSized = sizedAppIDs.contains(rhs.id)
+                if lhsSized != rhsSized { return lhsSized }
+                if lhs.bundleSizeBytes != rhs.bundleSizeBytes { return lhs.bundleSizeBytes > rhs.bundleSizeBytes }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+        }
+    }
+
+    var isSizingApps: Bool {
+        apps.contains { !sizedAppIDs.contains($0.id) }
+    }
+
+    func isSized(_ app: InstalledApp) -> Bool {
+        sizedAppIDs.contains(app.id)
+    }
+
+    var selectedAppIsSized: Bool {
+        guard let app = selectedApp else { return false }
+        return isSized(app)
     }
 
     var selectedApp: InstalledApp? {
@@ -56,15 +103,56 @@ final class UninstallerViewModel: ObservableObject {
     func loadApps() {
         guard !isLoadingApps else { return }
         isLoadingApps = true
+        sizingTask?.cancel()
         Task {
-            let scanned = await appScanner.scanInstalledApps()
-            self.apps = scanned
+            let listed = await appScanner.listInstalledApps()
+            self.apps = listed
+            self.sizedAppIDs = []
             self.isLoadingApps = false
             // Nothing is preselected: the user picks the app to uninstall themselves.
-            if let id = self.selectedAppID, !scanned.contains(where: { $0.id == id }) {
+            if let id = self.selectedAppID, !listed.contains(where: { $0.id == id }) {
                 self.clearSelection()
             }
+            self.measureSizes(of: listed)
         }
+    }
+
+    /// Measures app sizes in the background, a few at a time, and fills each one in as it
+    /// is known. Large apps such as Xcode take seconds each, so the list does not wait for them.
+    private func measureSizes(of listed: [InstalledApp]) {
+        sizingTask?.cancel()
+        let paths = listed.map(\.bundlePath)
+        guard !paths.isEmpty else { return }
+        sizingTask = Task.detached(priority: .utility) {
+            await withTaskGroup(of: (path: String, bytes: UInt64).self) { group in
+                var nextIndex = 0
+                while nextIndex < min(4, paths.count) {
+                    let path = paths[nextIndex]
+                    group.addTask { (path: path, bytes: InstalledAppScanner.bundleSize(at: path)) }
+                    nextIndex += 1
+                }
+                while let result = await group.next() {
+                    if Task.isCancelled {
+                        group.cancelAll()
+                        return
+                    }
+                    await MainActor.run { [weak self] in
+                        self?.applyBundleSize(result.bytes, toAppAt: result.path)
+                    }
+                    if nextIndex < paths.count {
+                        let path = paths[nextIndex]
+                        group.addTask { (path: path, bytes: InstalledAppScanner.bundleSize(at: path)) }
+                        nextIndex += 1
+                    }
+                }
+            }
+        }
+    }
+
+    private func applyBundleSize(_ bytes: UInt64, toAppAt path: String) {
+        guard let index = apps.firstIndex(where: { $0.id == path }) else { return }
+        apps[index] = apps[index].withBundleSize(bytes)
+        sizedAppIDs.insert(path)
     }
 
     func clearSelection() {
@@ -222,6 +310,7 @@ final class UninstallerViewModel: ObservableObject {
 struct UninstallerView: View {
     @ObservedObject var viewModel: UninstallerViewModel
     @State private var showUninstallConfirm = false
+    @State private var pendingTrashedAlert: TrashedAppAlert?
     @State private var hoveredAppID: String?
     @State private var hoveredLeftoverID: String?
 
@@ -266,11 +355,17 @@ struct UninstallerView: View {
             Button("取消", role: .cancel) {}
         } message: {
             if viewModel.selectedAppIsRunning {
-                Text("「\(viewModel.selectedApp?.name ?? "")」正在运行，卸载前会先请求它退出，未保存的内容可能需要你在该应用里确认。应用本体及已勾选的关联残留将移至废纸篓，共 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))，可以从废纸篓恢复。")
+                Text("「\(viewModel.selectedApp?.name ?? "")」正在运行，卸载前会先请求它退出，未保存的内容可能需要你在该应用里确认。应用本体及已勾选的关联残留将移至废纸篓\(uninstallSizeClause)，可以从废纸篓恢复。")
             } else {
-                Text("应用本体及已勾选的关联残留将移至废纸篓，共 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))，可以从废纸篓恢复。")
+                Text("应用本体及已勾选的关联残留将移至废纸篓\(uninstallSizeClause)，可以从废纸篓恢复。")
             }
         }
+    }
+
+    /// "，共 1.2 GB" once the app's size is known; empty while it is still being measured,
+    /// so the confirmation never states a total that leaves the app out.
+    private var uninstallSizeClause: String {
+        viewModel.selectedAppIsSized ? "，共 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))" : ""
     }
 
     private var topHeader: some View {
@@ -300,7 +395,7 @@ struct UninstallerView: View {
                 .foregroundColor(.orange)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
-                    Text("废纸篓残留监听：检测到「\(alert.appName)」已被移入废纸篓")
+                    Text("「\(alert.appName)」已移入废纸篓，但还留下了一些文件")
                         .font(.app(.body, weight: .semibold))
                         .lineLimit(1)
                     if extraCount > 0 {
@@ -313,16 +408,16 @@ struct UninstallerView: View {
             }
             Spacer()
             Button {
-                viewModel.cleanTrashedAlert(alert)
+                pendingTrashedAlert = alert
             } label: {
-                Text(viewModel.isUninstalling ? "清理中..." : "一键清理残留")
+                Text(viewModel.isUninstalling ? "清理中…" : "清理残留…")
                     .font(.app(.caption, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Color.orange))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ApplePrimaryButtonStyle(
+                gradient: LinearGradient(colors: [.orange, .orange.opacity(0.85)], startPoint: .top, endPoint: .bottom),
+                horizontalPadding: 12,
+                verticalPadding: 5
+            ))
             .disabled(viewModel.isUninstalling)
 
             Button {
@@ -340,6 +435,22 @@ struct UninstallerView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
+        .confirmationDialog(
+            "清理「\(pendingTrashedAlert?.appName ?? "")」留下的文件？",
+            isPresented: Binding(
+                get: { pendingTrashedAlert != nil },
+                set: { if !$0 { pendingTrashedAlert = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingTrashedAlert
+        ) { pending in
+            Button("移至废纸篓（可恢复）", role: .destructive) {
+                viewModel.cleanTrashedAlert(pending)
+            }
+            Button("取消", role: .cancel) {}
+        } message: { pending in
+            Text("这个应用已在废纸篓里。它留下的 \(pending.leftovers.count) 项设置、缓存和数据（共 \(ByteFormatter.formatBytes(pending.totalLeftoverBytes))）将移至废纸篓，可以从废纸篓恢复。")
+        }
         .background(Color.orange.opacity(0.11))
         .overlay(
             Rectangle().fill(Color.orange.opacity(0.22)).frame(height: 0.75),
@@ -373,20 +484,28 @@ struct UninstallerView: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(Color.primary.opacity(0.05))
             )
-            .padding(10)
+            .padding(.horizontal, 10)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
+
+            listToolbar
 
             if viewModel.isLoadingApps {
                 Spacer()
-                ProgressView("正在扫描应用程序...")
+                ProgressView("正在查找已安装的应用…")
                     .controlSize(.small)
                     .font(.app(.body))
                 Spacer()
+            } else if viewModel.apps.isEmpty {
+                listEmptyState(
+                    title: "没有找到可卸载的应用",
+                    detail: "这里列出「应用程序」文件夹里的第三方应用，Apple 自带的应用不在其中。"
+                )
             } else if viewModel.filteredApps.isEmpty {
-                Spacer()
-                Text("未找到匹配的第三方应用")
-                    .font(.app(.body))
-                    .foregroundColor(.secondary)
-                Spacer()
+                listEmptyState(
+                    title: "没有名称包含「\(viewModel.trimmedSearchText)」的应用",
+                    detail: "可以试试应用的英文名或开发者名称。"
+                )
             } else {
                 ScrollView {
                     LazyVStack(spacing: 3) {
@@ -400,6 +519,54 @@ struct UninstallerView: View {
             }
         }
         .background(Color(nsColor: .underPageBackgroundColor).opacity(0.35))
+    }
+
+    private var listToolbar: some View {
+        HStack(spacing: 6) {
+            Picker("排序", selection: $viewModel.sortOrder) {
+                ForEach(AppSortOrder.allCases) { order in
+                    Text(order.title).tag(order)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            .controlSize(.small)
+            .help("列表排序方式")
+
+            Spacer(minLength: 4)
+
+            if viewModel.isSizingApps && !viewModel.isLoadingApps {
+                ProgressView()
+                    .controlSize(.mini)
+                Text("正在计算大小")
+                    .font(.app(.caption))
+                    .foregroundColor(.secondary)
+            } else if !viewModel.apps.isEmpty {
+                Text("\(viewModel.apps.count) 个应用")
+                    .font(.app(.caption))
+                    .foregroundColor(.secondary)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
+    }
+
+    private func listEmptyState(title: String, detail: String) -> some View {
+        VStack(spacing: 6) {
+            Spacer()
+            Text(title)
+                .font(.app(.body, weight: .medium))
+                .multilineTextAlignment(.center)
+            Text(detail)
+                .font(.app(.caption))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+        }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity)
     }
 
     private func appRow(_ app: InstalledApp) -> some View {
@@ -428,7 +595,7 @@ struct UninstallerView: View {
                                 .help("正在运行")
                         }
                     }
-                    Text(ByteFormatter.formatBytes(app.bundleSizeBytes))
+                    Text(viewModel.isSized(app) ? ByteFormatter.formatBytes(app.bundleSizeBytes) : "正在计算…")
                         .font(.app(.caption, design: .rounded))
                         .monospacedDigit()
                         .foregroundColor(.secondary)
@@ -498,7 +665,7 @@ struct UninstallerView: View {
                     // Leftover List
                     if viewModel.isScanningLeftovers {
                         Spacer()
-                        ProgressView("正在关联扫描偏好设置、缓存与沙盒容器...")
+                        ProgressView("正在查找这个应用留下的设置、缓存和数据…")
                             .controlSize(.small)
                             .font(.app(.body))
                         Spacer()
@@ -521,7 +688,7 @@ struct UninstallerView: View {
                                             .lineLimit(1)
                                     }
                                     Spacer()
-                                    Text(ByteFormatter.formatBytes(app.bundleSizeBytes))
+                                    Text(viewModel.isSized(app) ? ByteFormatter.formatBytes(app.bundleSizeBytes) : "正在计算…")
                                         .font(.app(.body, weight: .semibold, design: .rounded))
                                         .monospacedDigit()
                                 }
@@ -563,7 +730,7 @@ struct UninstallerView: View {
                     // Bottom Action Bar
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("预计释放 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))")
+                            Text(viewModel.selectedAppIsSized ? "预计释放 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))" : "正在计算应用大小…")
                                 .font(.app(.callout, weight: .bold, design: .rounded))
                                 .monospacedDigit()
                             Text("默认安全移至废纸篓，随时可还原")
