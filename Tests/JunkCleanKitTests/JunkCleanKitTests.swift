@@ -121,6 +121,31 @@ final class JunkCleanKitTests: XCTestCase {
         XCTAssertEqual(summary.freedBytes, result.totalBytes)
     }
 
+    func testCleanCountsWhatAFolderLostBeforeItFailed() async throws {
+        let root = try makeTempDir("partial")
+        let locked = root.appendingPathComponent("com.example.app/locked")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        let loose = root.appendingPathComponent("com.example.app/cache.bin")
+        let held = locked.appendingPathComponent("held.bin")
+        for url in [loose, held] { try write(url) }
+
+        let result = await scanSelected(makeRule(path: root.path))
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+
+        let summary = await JunkCleaner().clean(results: [result])
+        let folder = root.appendingPathComponent("com.example.app").path
+        let left = FastDirectoryWalker.scanDirectory(at: folder, maxTopEntries: 0).totalBytes
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: held.path))
+        XCTAssertEqual(summary.failedPaths, [folder])
+        XCTAssertEqual(summary.removedCount, 0)
+        XCTAssertEqual(summary.freedBytes, result.totalBytes - left)
+    }
+
     func testCleanRemovesEveryCountedEntryBeyondDisplayCap() async throws {
         let root = try makeTempDir("manychildren")
         defer { try? FileManager.default.removeItem(at: root) }

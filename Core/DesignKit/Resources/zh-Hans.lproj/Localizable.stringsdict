@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+ Simplified Chinese needs no plural forms: the Chinese key is shown as written, so this table is empty.
+ It has to exist all the same. Without it macOS takes Localizable.stringsdict from the next language
+ the user lists (en.lproj) and the Chinese interface shows English such as "1 items".
+-->
+<plist version="1.0">
+<dict/>
+</plist>
