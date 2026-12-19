@@ -356,13 +356,17 @@ public final class SimilarPhotoScanner: Sendable {
             groups.append(group)
         }
 
+        sortGroups(&groups)
+        return groups
+    }
+
+    /// Largest reclaimable space first, then the bigger group.
+    static func sortGroups(_ groups: inout [SimilarPhotoGroup]) {
         groups.sort { lhs, rhs in
             if lhs.reclaimableBytes == rhs.reclaimableBytes {
                 return lhs.photos.count > rhs.photos.count
             }
             return lhs.reclaimableBytes > rhs.reclaimableBytes
         }
-
-        return groups
     }
 }

@@ -38,6 +38,8 @@ SIGN_IDENTITY="${MACBREEZE_CODESIGN_IDENTITY:--}"
 MAIN_PLIST_SRC="$ROOT_DIR/assets/macos/Info.plist"
 AGENT_PLIST_SRC="$ROOT_DIR/assets/macos/MenuBarAgent-Info.plist"
 DAEMON_PLIST_SRC="$ROOT_DIR/assets/macos/${HELPER_ID}.plist"
+# Photos library access for Similar Photos (required under the hardened runtime).
+MAIN_ENTITLEMENTS="$ROOT_DIR/assets/macos/MainApp.entitlements"
 ICON_SRC="$ROOT_DIR/Apps/MainApp/Resources/AppIcon.png"
 
 PLIST_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$MAIN_PLIST_SRC")"
@@ -146,7 +148,7 @@ else
 fi
 codesign "${SIGN_ARGS[@]}" --identifier "$HELPER_ID" "$HELPER_PATH"
 codesign "${SIGN_ARGS[@]}" --identifier "$AGENT_BUNDLE_ID" "$AGENT_BUNDLE"
-codesign "${SIGN_ARGS[@]}" --identifier "$MAIN_BUNDLE_ID" "$APP_BUNDLE"
+codesign "${SIGN_ARGS[@]}" --identifier "$MAIN_BUNDLE_ID" --entitlements "$MAIN_ENTITLEMENTS" "$APP_BUNDLE"
 
 if [ "$SIGN_IDENTITY" != "-" ]; then
   echo "==> Verifying signature..."
