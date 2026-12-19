@@ -1,5 +1,6 @@
 import AppKit
 import CoreKit
+import DesignKit
 import StartupKit
 import SwiftUI
 
@@ -72,7 +73,6 @@ final class StartupManagerViewModel: ObservableObject {
 
 struct StartupManagerView: View {
     @ObservedObject var viewModel: StartupManagerViewModel
-    let onBack: () -> Void
     @State private var pendingTrashItem: StartupItem?
     @State private var hoveredItemID: String?
 
@@ -85,7 +85,7 @@ struct StartupManagerView: View {
                 InlineStatusBanner(
                     message: msg,
                     kind: viewModel.bannerKind,
-                    autoDismissSeconds: viewModel.bannerKind == .error ? nil : 4.5,
+                    autoDismissSeconds: 8,
                     onDismiss: { viewModel.bannerMessage = nil }
                 )
             }
@@ -97,7 +97,7 @@ struct StartupManagerView: View {
                 Spacer()
                 ProgressView("正在读取系统启动项与 LaunchAgents...")
                     .controlSize(.small)
-                    .font(.system(size: 12))
+                    .font(.app(.body))
                 Spacer()
             } else if viewModel.filteredItems.isEmpty {
                 Spacer()
@@ -106,7 +106,7 @@ struct StartupManagerView: View {
                         .font(.system(size: 32))
                         .foregroundColor(.secondary.opacity(0.6))
                     Text("当前分类下没有检测到第三方启动项")
-                        .font(.system(size: 13))
+                        .font(.app(.callout))
                         .foregroundColor(.secondary)
                 }
                 Spacer()
@@ -149,23 +149,22 @@ struct StartupManagerView: View {
 
     private var topHeader: some View {
         ModuleHeaderView(
-            title: "开机启动项管理",
-            subtitle: "共发现 \(viewModel.items.count) 项 · 其中 \(viewModel.enabledCount) 项处于启用状态",
-            onBack: onBack
+            title: "开机启动项",
+            subtitle: "共发现 \(viewModel.items.count) 项 · 其中 \(viewModel.enabledCount) 项处于启用状态"
         ) {
             HStack(spacing: 5) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                 TextField("搜索启动项...", text: $viewModel.searchText)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12))
+                    .font(.app(.body))
                 if !viewModel.searchText.isEmpty {
                     Button {
                         viewModel.searchText = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
+                            .font(.app(.caption))
                             .foregroundColor(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -184,7 +183,7 @@ struct StartupManagerView: View {
                 viewModel.load()
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.app(.body, weight: .medium))
                     .padding(6)
             }
             .buttonStyle(AppleSecondaryButtonStyle())
@@ -212,7 +211,7 @@ struct StartupManagerView: View {
             viewModel.selectedScope = scope
         } label: {
             Text(title)
-                .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                .font(.app(.caption, weight: isSelected ? .semibold : .medium))
                 .foregroundColor(isSelected ? .accentColor : .secondary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4.5)
@@ -231,14 +230,14 @@ struct StartupManagerView: View {
                     .fill((item.isEnabled ? Color.orange : Color.secondary).opacity(0.14))
                     .frame(width: 34, height: 34)
                 Image(systemName: item.isEditable ? "power.circle.fill" : "lock.shield.fill")
-                    .font(.system(size: 16))
+                    .font(.app(.headline))
                     .foregroundColor(item.isEnabled ? .orange : .secondary)
             }
 
             VStack(alignment: .leading, spacing: 2.5) {
                 HStack(spacing: 6) {
                     Text(item.displayName)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.app(.callout, weight: .semibold))
                         .lineLimit(1)
                     ApplePillBadge(text: item.scope.displayName, tint: item.isEditable ? .blue : .secondary)
                     if item.keepAlive {
@@ -246,7 +245,7 @@ struct StartupManagerView: View {
                     }
                 }
                 Text(item.label)
-                    .font(.system(size: 11))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
@@ -257,7 +256,7 @@ struct StartupManagerView: View {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.plistPath)])
             } label: {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11.5))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
             }
             .buttonStyle(.plain)
@@ -268,7 +267,7 @@ struct StartupManagerView: View {
                     pendingTrashItem = item
                 } label: {
                     Image(systemName: "trash")
-                        .font(.system(size: 11.5))
+                        .font(.app(.caption))
                         .foregroundColor(.red.opacity(0.8))
                 }
                 .buttonStyle(.plain)

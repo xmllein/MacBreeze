@@ -64,19 +64,20 @@ struct MacQuickHealth: Equatable {
         case .attention:
             return "当前可用空间 \(ByteFormatter.formatBytes(diskAvailableBytes))，定期体检可清除浏览器与应用临时缓存，保持流畅。"
         case .optimal:
-            return "当前可用空间 \(ByteFormatter.formatBytes(diskAvailableBytes))，状态良好。点击下方按钮可随时检测隐藏缓存与日志。"
+            return "当前可用空间 \(ByteFormatter.formatBytes(diskAvailableBytes))，状态良好。随时可以扫描一下隐藏的缓存与日志。"
         }
     }
 }
 
 @MainActor
 final class MainViewModel: ObservableObject {
-    @Published var screen: AppScreen = .home
-    @Published var selectedDestination: SidebarDestination = .smartCare
-    /// Window layout choices the user made last time; restored on the next launch.
-    @Published var isExpandedToolbox: Bool = MainViewModel.storedFlag(LayoutKey.expandedToolbox, default: true) {
-        didSet { UserDefaults.standard.set(isExpandedToolbox, forKey: LayoutKey.expandedToolbox) }
+    @Published var screen: AppScreen = .home {
+        didSet { recordVisit(from: oldValue) }
     }
+    /// Pages visited before the current one, newest last, for the back button and ⌘[.
+    @Published private(set) var backStack: [String] = []
+    @Published var selectedDestination: SidebarDestination = .smartCare
+    /// Window layout choice the user made last time; restored on the next launch.
     @Published var isSidebarExpanded: Bool = MainViewModel.storedFlag(LayoutKey.sidebarExpanded, default: true) {
         didSet { UserDefaults.standard.set(isSidebarExpanded, forKey: LayoutKey.sidebarExpanded) }
     }
@@ -87,6 +88,11 @@ final class MainViewModel: ObservableObject {
     @Published var totalFoundBytes: UInt64 = 0
     @Published var results: [RuleScanResult] = []
     @Published var isCleaning: Bool = false
+    /// Progress of the running clean; nil when no clean is running.
+    @Published private(set) var cleanProgress: CleanProgress?
+    /// Items the user chose to keep inside otherwise selected rules: rule id → (path → size).
+    /// The paths are the units `JunkCleaner.itemsToRemove(for:)` lists.
+    @Published private(set) var excludedItems: [String: [String: UInt64]] = [:]
     @Published var errorBanner: String?
     @Published var quickHealth: MacQuickHealth?
     @Published var selectedFeatureID: String?
@@ -97,18 +103,17 @@ final class MainViewModel: ObservableObject {
     @Published private(set) var isSmartScanRunning: Bool = false
 
     let registeredFeatures: [FeatureDescriptor] = [
-        FeatureDescriptor(id: "large_file", iconName: "folder.badge.gearshape", title: "大文件清理", subtitle: "查找 50MB 以上闲置大文件", stage: .ready),
-        FeatureDescriptor(id: "duplicate_file", iconName: "square.on.square", title: "重复文件清理", subtitle: "精准比对内容相同的文件", stage: .ready),
-        FeatureDescriptor(id: "similar_photo", iconName: "photo.on.rectangle.angled", title: "相似照片清理", subtitle: "离线感知哈希，智能筛选连拍", stage: .ready),
-        FeatureDescriptor(id: "uninstaller", iconName: "trash", title: "应用卸载", subtitle: "强力移除应用及废纸篓残留", stage: .ready),
-        FeatureDescriptor(id: "privacy", iconName: "lock.shield", title: "隐私设备守护", subtitle: "实时监测摄像头、麦克风与录屏", stage: .ready),
-        FeatureDescriptor(id: "startup", iconName: "power.circle", title: "开机启动项管理", subtitle: "快速禁用开机自启应用", stage: .ready),
-        FeatureDescriptor(id: "space_analyze", iconName: "internaldrive", title: "磁盘空间分析", subtitle: "深度透视存储空间分布", stage: .ready),
-        FeatureDescriptor(id: "network_speed", iconName: "speedometer", title: "网络测速", subtitle: "实时测试下载、上传与延迟抖动", stage: .ready),
+        FeatureDescriptor(id: "large_file", iconName: "folder.badge.gearshape", title: "大文件清理", subtitle: "找出占空间多的文件", stage: .ready),
+        FeatureDescriptor(id: "duplicate_file", iconName: "square.on.square", title: "重复文件清理", subtitle: "找出内容完全相同的文件", stage: .ready),
+        FeatureDescriptor(id: "similar_photo", iconName: "photo.on.rectangle.angled", title: "相似照片清理", subtitle: "找出连拍和相似的照片", stage: .ready),
+        FeatureDescriptor(id: "uninstaller", iconName: "trash", title: "应用卸载", subtitle: "连同残留文件一起移除应用", stage: .ready),
+        FeatureDescriptor(id: "privacy", iconName: "lock.shield", title: "隐私设备守护", subtitle: "摄像头、麦克风被使用时提醒", stage: .ready),
+        FeatureDescriptor(id: "startup", iconName: "power.circle", title: "开机启动项", subtitle: "关掉不需要的后台自启项", stage: .ready),
+        FeatureDescriptor(id: "space_analyze", iconName: "internaldrive", title: "磁盘空间分析", subtitle: "看看空间都用在了哪里", stage: .ready),
+        FeatureDescriptor(id: "network_speed", iconName: "speedometer", title: "网络测速", subtitle: "测试下载、上传速度和延迟", stage: .ready),
     ]
 
     private enum LayoutKey {
-        static let expandedToolbox = "layout.homeToolboxExpanded"
         static let sidebarExpanded = "layout.sidebarExpanded"
     }
 
@@ -120,6 +125,11 @@ final class MainViewModel: ObservableObject {
     private let cleaner = JunkCleaner()
     private var scanTask: Task<Void, Never>?
     private var scanToken = UUID()
+    private var cleanTask: Task<Void, Never>?
+    private var isGoingBack = false
+    /// Result of a clean that finished while the user was on another page; shown the next
+    /// time they open Smart Scan.
+    private var unseenCleanSummary: CleanSummary?
 
     init() {
         refreshQuickHealth()
@@ -173,7 +183,48 @@ final class MainViewModel: ObservableObject {
     }
 
     var selectedBytes: UInt64 {
-        results.filter(\.isSelected).reduce(0) { $0 + $1.totalBytes }
+        results.filter(\.isSelected).reduce(0) { $0 &+ bytesToRemove(for: $1) }
+    }
+
+    /// What cleaning `result` would free, leaving out the items the user chose to keep.
+    func bytesToRemove(for result: RuleScanResult) -> UInt64 {
+        let kept = excludedBytes(forRule: result.id)
+        return result.totalBytes > kept ? result.totalBytes - kept : 0
+    }
+
+    func excludedBytes(forRule ruleID: String) -> UInt64 {
+        excludedItems[ruleID]?.values.reduce(0, &+) ?? 0
+    }
+
+    func excludedCount(forRule ruleID: String) -> Int {
+        excludedItems[ruleID]?.count ?? 0
+    }
+
+    var excludedTotalCount: Int {
+        results.filter(\.isSelected).reduce(0) { $0 + excludedCount(forRule: $1.id) }
+    }
+
+    func isExcluded(path: String, ruleID: String) -> Bool {
+        excludedItems[ruleID]?[path] != nil
+    }
+
+    /// Keeps (`keep == true`) or again removes one item of a rule's full list.
+    func setKept(_ keep: Bool, entry: ScannedEntry, ruleID: String) {
+        var items = excludedItems[ruleID] ?? [:]
+        if keep {
+            items[entry.path] = entry.sizeBytes
+        } else {
+            items[entry.path] = nil
+        }
+        excludedItems[ruleID] = items.isEmpty ? nil : items
+    }
+
+    func setKept(_ keep: Bool, entries: [ScannedEntry], ruleID: String) {
+        var items = excludedItems[ruleID] ?? [:]
+        for entry in entries {
+            items[entry.path] = keep ? entry.sizeBytes : nil
+        }
+        excludedItems[ruleID] = items.isEmpty ? nil : items
     }
 
     var selectedCount: Int {
@@ -210,9 +261,17 @@ final class MainViewModel: ObservableObject {
     }
 
     func startScan(category: JunkCategory? = nil) {
+        // A new scan would replace the results a running clean is working through; show that
+        // clean instead.
+        if isCleaning {
+            screen = .results
+            return
+        }
         scanTask?.cancel()
         activeScanCategory = category
         results = []
+        excludedItems = [:]
+        unseenCleanSummary = nil
         totalFoundBytes = 0
         progressFraction = 0
         completedRulesCount = 0
@@ -292,12 +351,68 @@ final class MainViewModel: ObservableObject {
 
     func openSmartScan() {
         if case .scanning = screen { return }
-        if isSmartScanRunning {
+        if let summary = unseenCleanSummary {
+            unseenCleanSummary = nil
+            screen = .cleaned(summary)
+        } else if isSmartScanRunning {
             screen = .scanning
         } else if !results.isEmpty {
             screen = .results
         } else {
             startScan()
+        }
+    }
+
+    // MARK: - Back navigation
+
+    var canGoBack: Bool {
+        !backStack.isEmpty
+    }
+
+    /// The sidebar entry a screen belongs to; the steps of Smart Scan count as one page.
+    static func routeID(for screen: AppScreen) -> String {
+        switch screen {
+        case .home: return "home"
+        case .scanning, .results, .cleaned: return "smart_scan"
+        case .uninstaller: return "uninstaller"
+        case .spaceAnalyzer: return "space_analyze"
+        case .largeFiles: return "large_file"
+        case .startupManager: return "startup"
+        case .duplicateFiles: return "duplicate_file"
+        case .similarPhotos: return "similar_photo"
+        case .privacyGuard: return "privacy"
+        case .networkSpeed: return "network_speed"
+        case .settings: return "settings"
+        }
+    }
+
+    var currentRouteID: String {
+        Self.routeID(for: screen)
+    }
+
+    private func recordVisit(from previous: AppScreen) {
+        let from = Self.routeID(for: previous)
+        guard !isGoingBack, from != currentRouteID else { return }
+        if backStack.last != from {
+            backStack.append(from)
+        }
+        if backStack.count > 30 {
+            backStack.removeFirst(backStack.count - 30)
+        }
+    }
+
+    /// Returns to the previous page. Smart Scan is skipped when it has nothing left to show,
+    /// so going back never starts a new scan.
+    func goBack() {
+        while let route = backStack.popLast() {
+            if route == currentRouteID { continue }
+            if route == "smart_scan", !isSmartScanRunning, results.isEmpty, unseenCleanSummary == nil {
+                continue
+            }
+            isGoingBack = true
+            handleDeepLink(route: route)
+            isGoingBack = false
+            return
         }
     }
 
@@ -384,17 +499,46 @@ final class MainViewModel: ObservableObject {
     func startClean() {
         guard !isCleaning, selectedBytes > 0 else { return }
         isCleaning = true
+        cleanProgress = CleanProgress(phase: .preparing, completed: 0, total: 0, currentItem: "", freedBytes: 0)
         let snapshot = results
-        Task {
-            let summary = await cleaner.clean(results: snapshot)
+        let excluded = Set(excludedItems.values.flatMap(\.keys))
+        let cleaner = self.cleaner
+        cleanTask = Task {
+            let summary = await cleaner.clean(results: snapshot, excludedPaths: excluded) { [weak self] progress in
+                Task { @MainActor [weak self] in
+                    self?.applyCleanProgress(progress)
+                }
+            }
             self.isCleaning = false
+            self.cleanProgress = nil
+            self.cleanTask = nil
             self.refreshQuickHealth()
             // The cleaned results are stale either way: the next visit to Smart Scan starts
             // a fresh scan instead of showing them again.
             self.results = []
+            self.excludedItems = [:]
             if case .results = self.screen {
                 self.screen = .cleaned(summary)
+            } else {
+                self.unseenCleanSummary = summary
             }
         }
+    }
+
+    /// Stops the running clean before its next item. What was already deleted stays deleted.
+    func cancelClean() {
+        cleanTask?.cancel()
+    }
+
+    private func applyCleanProgress(_ progress: CleanProgress) {
+        // Updates hop to the main actor one by one and may arrive out of order; never step back.
+        guard isCleaning else { return }
+        if let current = cleanProgress, current.phase != .preparing, progress.phase == .preparing {
+            return
+        }
+        if let current = cleanProgress, progress.phase == current.phase, progress.completed < current.completed {
+            return
+        }
+        cleanProgress = progress
     }
 }

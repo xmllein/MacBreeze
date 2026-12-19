@@ -1,23 +1,27 @@
 import CoreKit
+import DesignKit
 import JunkCleanKit
 import SwiftUI
 
+/// The overview page: disk space, the Smart Scan button, every tool and quick scans. It sits
+/// in the main window next to the sidebar like every other page.
 struct HomeView: View {
     @ObservedObject var viewModel: MainViewModel
-    @ObservedObject var windowAnimator: MainWindowAnimator
     @State private var hoveredFeatureID: String?
     @State private var hoveredQuickCategory: JunkCategory?
-    @State private var isToggleHovered = false
-    @State private var isSettingsHovered = false
     @State private var showMonitorSheet = false
 
     private let featureColumns = [
-        GridItem(.flexible(), spacing: 20),
-        GridItem(.flexible(), spacing: 20),
+        GridItem(.adaptive(minimum: 250), spacing: 14),
     ]
 
     var body: some View {
         VStack(spacing: 0) {
+            ModuleHeaderView(title: "概览", subtitle: headerSubtitle) {
+                menuBarStatusButton
+            }
+            Divider().opacity(0.6)
+
             if let errorMsg = viewModel.errorBanner {
                 InlineStatusBanner(
                     message: errorMsg,
@@ -27,76 +31,29 @@ struct HomeView: View {
                 )
             }
 
-            GeometryReader { geo in
-                let leftWidth = HomeLayout.compactWidth
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 24) {
+                    heroCard
 
-                if windowAnimator.isFullScreen {
-                    HStack(spacing: 0) {
-                        leftHeroPanel
-                            .frame(width: leftWidth, height: geo.size.height)
-
-                        if viewModel.isExpandedToolbox {
-                            Rectangle()
-                                .fill(Color.primary.opacity(0.08))
-                                .frame(width: 1)
-
-                            rightFeatureCanvas
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .transition(.move(edge: .trailing).combined(with: .opacity))
-                        }
-                    }
-                    .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
-                    .animation(.spring(response: 0.36, dampingFraction: 0.88), value: viewModel.isExpandedToolbox)
-                } else {
-                    let visibleRightWidth = max(0, geo.size.width - leftWidth)
-                    let drawerWidth = max(windowAnimator.drawerReferenceWidth, visibleRightWidth)
-                    let progress = drawerWidth > 0 ? min(1.0, visibleRightWidth / drawerWidth) : 0.0
-                    let drawerOpacity = 0.28 + 0.72 * min(1.0, progress * 1.45)
-
-                    ZStack(alignment: .leading) {
-                        // Layer 0 (behind left hero): fixed-width drawer pinned to trailing edge.
-                        // As the NSWindow expands/collapses, the drawer glides smoothly out from / back behind leftHeroPanel.
-                        if windowAnimator.isDrawerMounted {
-                            rightFeatureCanvas
-                                .frame(width: drawerWidth, height: geo.size.height)
-                                .opacity(drawerOpacity)
-                                .frame(width: visibleRightWidth, height: geo.size.height, alignment: .trailing)
-                                .clipped()
-                                .offset(x: leftWidth)
-                                .allowsHitTesting(viewModel.isExpandedToolbox && !windowAnimator.isAnimating)
-                        }
-
-                        // Layer 1 (on top): stationary fixed-width left hero panel + dynamic seam shadow/divider.
-                        leftHeroPanel
-                            .frame(width: leftWidth, height: geo.size.height)
-                            .overlay(alignment: .trailing) {
-                                if visibleRightWidth > 0.5 {
-                                    ZStack(alignment: .leading) {
-                                        Rectangle()
-                                            .fill(Color.primary.opacity(0.08 * min(1.0, progress * 2.0)))
-                                            .frame(width: 1)
-
-                                        // Soft cast shadow onto the sliding drawer while in motion; fades to 0 when settled.
-                                        LinearGradient(
-                                            colors: [
-                                                Color.black.opacity(0.15 * (1.0 - progress) * min(1.0, progress * 4.0)),
-                                                Color.clear,
-                                            ],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                        .frame(width: 20)
-                                        .offset(x: 1)
-                                        .allowsHitTesting(false)
-                                    }
-                                    .frame(width: 1, alignment: .leading)
-                                }
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("工具")
+                            .font(.app(.callout, weight: .semibold))
+                            .foregroundColor(.secondary)
+                        LazyVGrid(columns: featureColumns, alignment: .leading, spacing: 8) {
+                            ForEach(viewModel.registeredFeatures) { feature in
+                                openFeatureItem(feature)
                             }
+                        }
                     }
-                    .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+
+                    quickScanRow
                 }
+                .padding(24)
+                .frame(maxWidth: 960)
+                .frame(maxWidth: .infinity)
             }
         }
+        .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
             viewModel.refreshMenuBarAgentStatus()
         }
@@ -114,185 +71,150 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Left Hero Panel (Apple-grade 3D Emblem + Elevated CTA)
+    private var headerSubtitle: String {
+        guard let health = viewModel.quickHealth else { return "欢迎使用 MacBreeze" }
+        return "\(ByteFormatter.rootVolumeName) · 可用 \(ByteFormatter.formatBytes(health.diskAvailableBytes))"
+    }
 
-    private var leftHeroPanel: some View {
-        ZStack {
-            // Subtle layered atmospheric backdrop (adapts cleanly to Light & Dark mode)
-            LinearGradient(
-                colors: [
-                    Color(nsColor: .underPageBackgroundColor),
-                    Color(nsColor: .windowBackgroundColor).opacity(0.92),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
+    private var menuBarStatusButton: some View {
+        Button {
+            viewModel.refreshMenuBarAgentStatus()
+            showMonitorSheet = true
+        } label: {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(viewModel.isMenuBarAgentRunning ? Color.green : Color.secondary.opacity(0.5))
+                    .frame(width: 6, height: 6)
+                Text(viewModel.isMenuBarAgentRunning ? "菜单栏监控运行中" : "菜单栏监控未启动")
+                    .font(.app(.caption, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
             )
+        }
+        .buttonStyle(.plain)
+        .help(viewModel.isMenuBarAgentRunning ? "菜单栏监控正在运行" : "查看或启动菜单栏监控")
+    }
 
-            // Delicate sapphire ambient light behind the 3D icon
-            RadialGradient(
-                colors: [
-                    Color.accentColor.opacity(0.14),
-                    Color.cyan.opacity(0.05),
-                    Color.clear,
-                ],
-                center: UnitPoint(x: 0.5, y: 0.34),
-                startRadius: 12,
-                endRadius: 175
-            )
-            .allowsHitTesting(false)
+    // MARK: - Hero
 
-            VStack(spacing: 0) {
-                // Clearance for macOS traffic lights
-                Spacer().frame(height: 46)
+    private var heroCard: some View {
+        HStack(alignment: .center, spacing: 22) {
+            heroEmblem
 
-                Spacer(minLength: 10)
-
-                // Sculptural 3D macOS App Icon
-                heroEmblem
-
-                // Crisp Editorial Headline & Dynamic Subtitle
-                VStack(spacing: 7) {
-                    Text("畅快清理，焕然一新")
-                        .font(.system(size: 22, weight: .semibold, design: .rounded))
-                        .foregroundColor(.primary)
-                        .tracking(0.3)
-
-                    Text("欢迎使用 MacBreeze")
-                        .font(.system(size: 12.5, weight: .regular))
-                        .foregroundColor(.secondary)
-                }
-                .padding(.top, 20)
-
-                // Minimalist macOS Storage Hairline Indicator
+            VStack(alignment: .leading, spacing: 8) {
+                Text("畅快清理，焕然一新")
+                    .font(.app(.title, weight: .semibold, design: .rounded))
+                    .foregroundColor(.primary)
+                Text(viewModel.quickHealth?.guidanceCopy ?? "扫描系统和应用留下的缓存与日志，确认后再清理。")
+                    .font(.app(.body))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let health = viewModel.quickHealth {
                     compactStoragePill(health)
-                        .padding(.top, 18)
+                        .padding(.top, 4)
                 }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-                // Elevated Primary CTA Button
-                Button {
-                    if viewModel.isSmartScanRunning {
-                        viewModel.openSmartScan()
-                    } else {
-                        viewModel.startScan()
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        if viewModel.isSmartScanRunning {
-                            ProgressView()
-                                .controlSize(.small)
-                                .tint(.white)
-                        } else {
-                            Image(systemName: "sparkle.magnifyingglass")
-                                .font(.system(size: 14, weight: .semibold))
-                        }
-                        Text(viewModel.isSmartScanRunning ? "查看扫描进度" : "开始扫描")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .tracking(0.4)
-                    }
-                    .foregroundColor(.white)
-                    .frame(width: 208, height: 42)
-                    .background(
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [
-                                            Color(red: 0.08, green: 0.56, blue: 1.0),
-                                            Color(red: 0.02, green: 0.43, blue: 0.94),
-                                        ],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .strokeBorder(
-                                    LinearGradient(
-                                        colors: [Color.white.opacity(0.34), Color.white.opacity(0.05)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    ),
-                                    lineWidth: 1
-                                )
-                        }
-                    )
-                    .shadow(color: Color.accentColor.opacity(0.34), radius: 14, x: 0, y: 6)
-                }
-                .buttonStyle(HeroCTAButtonStyle())
-                .keyboardShortcut(.defaultAction)
-                .padding(.top, 24)
-
-                // Calm Safety Reassurance
+            VStack(spacing: 10) {
+                scanButton
                 HStack(spacing: 5) {
                     Image(systemName: "checkmark.shield.fill")
-                        .font(.system(size: 10.5))
+                        .font(.app(.caption))
                         .foregroundColor(.green.opacity(0.85))
-                    Text("只读扫描 · 绝不触碰个人文档")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary.opacity(0.85))
+                    Text("扫描不改动文件 · 删除前都会先问你")
+                        .font(.app(.caption))
+                        .foregroundColor(.secondary)
                 }
-                .padding(.top, 12)
-
-                Spacer(minLength: 16)
-
-                // Quiet Utility Footer
-                HStack(spacing: 8) {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            viewModel.isExpandedToolbox.toggle()
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: viewModel.isExpandedToolbox ? "sidebar.right" : "rectangle.grid.2x2")
-                                .font(.system(size: 11, weight: .medium))
-                                .frame(width: 13)
-                            Text(viewModel.isExpandedToolbox ? "精简模式" : "展开工具")
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .foregroundColor(isToggleHovered ? .primary : .secondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(Color.primary.opacity(isToggleHovered ? 0.10 : 0.05))
-                        )
-                        .animation(.easeOut(duration: 0.14), value: isToggleHovered)
-                    }
-                    .buttonStyle(.plain)
-                    .help(viewModel.isExpandedToolbox ? "收起右侧工具面板" : "展开右侧工具面板")
-                    .onHover { hovering in
-                        isToggleHovered = hovering
-                    }
-
-                    Spacer()
-
-                    Button {
-                        _ = viewModel.openFeature(id: "settings")
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "gearshape")
-                                .font(.system(size: 11, weight: .medium))
-                            Text("设置")
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .foregroundColor(isSettingsHovered ? .primary : .secondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(Color.primary.opacity(isSettingsHovered ? 0.10 : 0.05))
-                        )
-                        .animation(.easeOut(duration: 0.14), value: isSettingsHovered)
-                    }
-                    .buttonStyle(.plain)
-                    .help("偏好设置与权限中心 (⌘,)")
-                    .onHover { hovering in
-                        isSettingsHovered = hovering
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 16)
             }
+        }
+        .padding(22)
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.7))
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(
+                        RadialGradient(
+                            colors: [Color.accentColor.opacity(0.12), Color.clear],
+                            center: UnitPoint(x: 0.08, y: 0.3),
+                            startRadius: 10,
+                            endRadius: 260
+                        )
+                    )
+            }
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.8)
+        )
+    }
+
+    private var scanButton: some View {
+        Button {
+            if viewModel.isSmartScanRunning || viewModel.isCleaning {
+                viewModel.openSmartScan()
+            } else {
+                viewModel.startScan()
+            }
+        } label: {
+            HStack(spacing: 8) {
+                if viewModel.isSmartScanRunning || viewModel.isCleaning {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(.white)
+                } else {
+                    Image(systemName: "sparkle.magnifyingglass")
+                        .font(.app(.callout, weight: .semibold))
+                }
+                Text(viewModel.isCleaning ? "查看清理进度" : (viewModel.isSmartScanRunning ? "查看扫描进度" : "开始智能扫描"))
+                    .font(.app(.headline, weight: .semibold, design: .rounded))
+            }
+            .foregroundColor(.white)
+            .frame(width: 200, height: 40)
+            .background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.accentColor.opacity(0.92), Color.accentColor],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.34), Color.white.opacity(0.05)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1
+                        )
+                }
+            )
+            .shadow(color: Color.accentColor.opacity(0.3), radius: 12, x: 0, y: 5)
+        }
+        .buttonStyle(HeroCTAButtonStyle())
+        .keyboardShortcut(.defaultAction)
+    }
+
+    private var quickScanRow: some View {
+        HStack(spacing: 8) {
+            Text("只扫一类")
+                .font(.app(.caption, weight: .medium))
+                .foregroundColor(.secondary)
+
+            quickCategoryChip(.system, title: JunkCategory.system.displayName, icon: "gearshape")
+            quickCategoryChip(.application, title: JunkCategory.application.displayName, icon: "square.grid.2x2")
+            quickCategoryChip(.browser, title: JunkCategory.browser.displayName, icon: "safari")
+
+            Spacer()
         }
     }
 
@@ -303,14 +225,14 @@ struct HomeView: View {
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 132, height: 132)
-                    .shadow(color: Color.black.opacity(0.24), radius: 12, x: 0, y: 6)
+                    .frame(width: 88, height: 88)
+                    .shadow(color: Color.black.opacity(0.2), radius: 8, x: 0, y: 4)
             } else {
                 AppleSquircleIcon(
                     systemName: "sparkles",
                     gradient: ApplePalette.primaryGradient,
-                    size: 112,
-                    iconSize: 48
+                    size: 84,
+                    iconSize: 36
                 )
             }
         }
@@ -323,15 +245,15 @@ struct HomeView: View {
         return VStack(spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "internaldrive")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.app(.caption2, weight: .medium))
                     .foregroundColor(.secondary)
                 Text(ByteFormatter.rootVolumeName)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 Spacer()
                 Text("可用 \(ByteFormatter.formatBytes(health.diskAvailableBytes))")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .font(.app(.caption, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(tint)
             }
@@ -353,7 +275,7 @@ struct HomeView: View {
             }
             .frame(height: 4)
         }
-        .frame(width: 212)
+        .frame(maxWidth: 320)
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .background(
@@ -366,82 +288,10 @@ struct HomeView: View {
         )
     }
 
-    // MARK: - Right Open Feature Canvas (Airy 2x4 Grid, Zero Heavy Boxes, Zero Flicker)
-
-    private var rightFeatureCanvas: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Subtle Top Header
-            HStack(alignment: .center) {
-                Text("工具与清理")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.secondary)
-                Spacer()
-                Button {
-                    viewModel.refreshMenuBarAgentStatus()
-                    showMonitorSheet = true
-                } label: {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(viewModel.isMenuBarAgentRunning ? Color.green : Color.secondary.opacity(0.5))
-                            .frame(width: 6, height: 6)
-                        Text(viewModel.isMenuBarAgentRunning ? "状态栏运行中" : "状态栏未启动")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(Color.primary.opacity(0.05))
-                    )
-                }
-                .buttonStyle(.plain)
-                .help(viewModel.isMenuBarAgentRunning ? "顶部状态栏监控正在后台运行" : "点击查看或启动顶部状态栏监控")
-            }
-            .padding(.horizontal, 34)
-            .padding(.top, 28)
-            .padding(.bottom, 10)
-
-            Spacer(minLength: 4)
-
-            // Open, Borderless 2x4 Feature Grid (matches reference composition with refined macOS aesthetics)
-            LazyVGrid(columns: featureColumns, spacing: 18) {
-                ForEach(viewModel.registeredFeatures) { feature in
-                    openFeatureItem(feature)
-                }
-            }
-            .padding(.horizontal, 26)
-
-            Spacer(minLength: 10)
-
-            // Refined Bottom Quick-Scan Bar (Actionable Shortcuts)
-            HStack(spacing: 8) {
-                Text("快速定向扫描")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.secondary.opacity(0.8))
-
-                quickCategoryChip(.system, title: "系统日志", icon: "gearshape")
-                quickCategoryChip(.application, title: "应用缓存", icon: "square.grid.2x2")
-                quickCategoryChip(.browser, title: "浏览器", icon: "safari")
-
-                Spacer()
-            }
-            .padding(.horizontal, 34)
-            .padding(.vertical, 15)
-            .overlay(
-                Rectangle()
-                    .fill(Color.primary.opacity(0.06))
-                    .frame(height: 0.75),
-                alignment: .top
-            )
-        }
-        .background(Color(nsColor: .windowBackgroundColor))
-    }
-
     private func openFeatureItem(_ feature: FeatureDescriptor) -> some View {
         let isHovered = hoveredFeatureID == feature.id
         let isReady = feature.stage == .ready
-        let accent = featureTint(for: feature.id)
+        let accent = ApplePalette.tint(for: feature.id)
 
         return Button {
             _ = viewModel.openFeature(id: feature.id)
@@ -466,7 +316,7 @@ struct HomeView: View {
                         )
 
                     Image(systemName: feature.iconName)
-                        .font(.system(size: 18, weight: .medium))
+                        .font(.app(.title, weight: .medium))
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(isHovered || isReady ? accent : Color.primary.opacity(0.78))
                 }
@@ -474,12 +324,12 @@ struct HomeView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(feature.title)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.app(.callout, weight: .semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
                     Text(feature.subtitle)
-                        .font(.system(size: 11.5))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
@@ -487,7 +337,7 @@ struct HomeView: View {
                 Spacer(minLength: 4)
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.app(.caption2, weight: .semibold))
                     .foregroundColor(.secondary)
                     .opacity(isHovered ? 0.65 : 0.0)
                     .offset(x: isHovered ? 0 : -4)
@@ -519,9 +369,9 @@ struct HomeView: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.app(.caption2, weight: .medium))
                 Text(title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
             }
             .foregroundColor(isHovered ? .accentColor : .secondary)
             .padding(.horizontal, 10)
@@ -540,21 +390,6 @@ struct HomeView: View {
             } else if hoveredQuickCategory == category {
                 hoveredQuickCategory = nil
             }
-        }
-    }
-
-    private func featureTint(for id: String) -> Color {
-        switch id {
-        case "monitor": return .green
-        case "large_file": return .blue
-        case "duplicate_file": return .cyan
-        case "similar_photo": return .purple
-        case "uninstaller": return .red
-        case "privacy": return .teal
-        case "startup": return .orange
-        case "space_analyze": return .indigo
-        case "network_speed": return .green
-        default: return .accentColor
         }
     }
 }
@@ -605,7 +440,7 @@ private struct MenuBarMonitorSheet: View {
                                 .strokeBorder(Color.green.opacity(0.24), lineWidth: 0.85)
                         )
                     Image(systemName: "gauge.with.dots.needle.67percent")
-                        .font(.system(size: 22, weight: .medium))
+                        .font(.app(.title, weight: .medium))
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(Color.green)
                 }
@@ -614,14 +449,14 @@ private struct MenuBarMonitorSheet: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text("状态栏监控")
-                            .font(.system(size: 17, weight: .semibold, design: .rounded))
+                            .font(.app(.title, weight: .semibold, design: .rounded))
                         ApplePillBadge(
                             text: isMenuBarAgentRunning ? "运行中" : "未启动",
                             tint: isMenuBarAgentRunning ? .green : .secondary
                         )
                     }
                     Text("在菜单栏查看 CPU、内存、网速和隐私提醒")
-                        .font(.system(size: 12.5))
+                        .font(.app(.body))
                         .foregroundColor(.secondary)
                 }
 
@@ -636,7 +471,7 @@ private struct MenuBarMonitorSheet: View {
                         ? "状态栏监控正在运行。点击屏幕右上角菜单栏里的 MacBreeze 指标，可以查看 CPU、内存压力、网速，以及摄像头、麦克风和录屏的调用提醒。"
                         : "状态栏监控没有运行。启动后，即使关闭这个窗口，它也会留在菜单栏里显示系统指标，并提醒摄像头、麦克风和录屏的调用。"
                 )
-                .font(.system(size: 12.5))
+                .font(.app(.body))
                 .foregroundColor(.secondary)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -658,14 +493,14 @@ private struct MenuBarMonitorSheet: View {
                         onClose()
                     }
                     .keyboardShortcut(.defaultAction)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.app(.body, weight: .semibold))
                     .buttonStyle(ApplePrimaryButtonStyle(horizontalPadding: 18, verticalPadding: 7))
                 } else {
                     Button("关闭") {
                         onClose()
                     }
                     .keyboardShortcut(.cancelAction)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.app(.body, weight: .medium))
                     .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 14, verticalPadding: 7))
 
                     Button {
@@ -673,9 +508,9 @@ private struct MenuBarMonitorSheet: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "play.fill")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.app(.caption, weight: .semibold))
                             Text("启动状态栏监控")
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.app(.body, weight: .semibold))
                         }
                     }
                     .keyboardShortcut(.defaultAction)
@@ -692,10 +527,10 @@ private struct MenuBarMonitorSheet: View {
     private func miniStatBox(title: String, value: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.system(size: 11))
+                .font(.app(.caption))
                 .foregroundColor(.secondary)
             Text(value)
-                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .font(.app(.headline, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(tint)
         }

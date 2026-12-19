@@ -1,5 +1,6 @@
 import AppKit
 import CoreKit
+import DesignKit
 import SpaceAnalyzerKit
 import SwiftUI
 
@@ -12,6 +13,8 @@ final class SpaceAnalyzerViewModel: ObservableObject {
     @Published var scannedBytes: UInt64 = 0
     @Published var rootNode: SpaceNode?
     @Published private(set) var wasCancelled = false
+    /// False until the user starts the first scan; the page waits for them instead of scanning on open.
+    @Published private(set) var hasStarted = false
     @Published var navigationStack: [SpaceNode] = []
     @Published var isTrashing = false
     @Published var bannerMessage: String?
@@ -29,6 +32,7 @@ final class SpaceAnalyzerViewModel: ObservableObject {
             rootPath = path
         }
         scanTask?.cancel()
+        hasStarted = true
         isScanning = true
         currentScanPath = rootPath
         scannedFiles = 0
@@ -150,7 +154,6 @@ final class SpaceAnalyzerViewModel: ObservableObject {
 
 struct SpaceAnalyzerView: View {
     @ObservedObject var viewModel: SpaceAnalyzerViewModel
-    let onBack: () -> Void
     @State private var pendingTrashNode: SpaceNode?
     @State private var hoveredNodeID: String?
 
@@ -167,7 +170,7 @@ struct SpaceAnalyzerView: View {
                 InlineStatusBanner(
                     message: msg,
                     kind: viewModel.bannerKind,
-                    autoDismissSeconds: viewModel.bannerKind == .error ? nil : 4.5,
+                    autoDismissSeconds: 8,
                     onDismiss: { viewModel.bannerMessage = nil }
                 )
             }
@@ -178,15 +181,20 @@ struct SpaceAnalyzerView: View {
                 analyzerContent(current)
             } else if viewModel.wasCancelled {
                 ScanCancelledView(onRescan: { viewModel.startScan() })
+            } else if !viewModel.hasStarted {
+                ScanStartView(
+                    icon: "internaldrive",
+                    title: "看看空间都用在了哪里",
+                    detail: "统计文件夹的占用大小，可以逐层打开查看。也可以用上方的按钮换成下载、资源库或其他文件夹。",
+                    folders: [rootFolderLabel],
+                    startTitle: "开始分析",
+                    onStart: { viewModel.startScan() },
+                    onChooseFolder: { viewModel.chooseCustomFolder() }
+                )
             } else {
                 Spacer()
                 ProgressView()
                 Spacer()
-            }
-        }
-        .onAppear {
-            if viewModel.rootNode == nil && !viewModel.isScanning && !viewModel.wasCancelled {
-                viewModel.startScan()
             }
         }
         .confirmationDialog(
@@ -211,12 +219,19 @@ struct SpaceAnalyzerView: View {
         }
     }
 
+    private var rootFolderLabel: String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        if viewModel.rootPath == home {
+            return "个人文件夹（含桌面、文稿、下载等）"
+        }
+        return (viewModel.rootPath as NSString).lastPathComponent
+    }
+
     private var topHeader: some View {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return ModuleHeaderView(
             title: "磁盘空间分析",
-            subtitle: "快速透视目录占用分布，逐层定位空间大户",
-            onBack: onBack
+            subtitle: "看看每个文件夹占了多少空间，逐层找到占用大的地方"
         ) {
             quickDirChip("主目录", path: home)
             quickDirChip("下载", path: home + "/Downloads")
@@ -226,8 +241,8 @@ struct SpaceAnalyzerView: View {
                 viewModel.chooseCustomFolder()
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "folder.badge.plus").font(.system(size: 11))
-                    Text("选择目录").font(.system(size: 11.5, weight: .medium))
+                    Image(systemName: "folder.badge.plus").font(.app(.caption))
+                    Text("选择目录").font(.app(.caption, weight: .medium))
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
@@ -242,7 +257,7 @@ struct SpaceAnalyzerView: View {
             viewModel.startScan(path: path)
         } label: {
             Text(title)
-                .font(.system(size: 11.5, weight: isActive ? .semibold : .medium))
+                .font(.app(.caption, weight: isActive ? .semibold : .medium))
                 .foregroundColor(isActive ? .accentColor : .secondary)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4.5)
@@ -258,13 +273,13 @@ struct SpaceAnalyzerView: View {
             Spacer()
             LivelyScanRadarOrb(isScanning: true, isClean: false)
             Text("正在扫描目录空间...")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.app(.headline, weight: .semibold))
             Text("已统计 \(viewModel.scannedFiles) 个文件 · \(ByteFormatter.formatBytes(viewModel.scannedBytes))")
-                .font(.system(size: 13, weight: .medium, design: .rounded))
+                .font(.app(.callout, weight: .medium, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(.accentColor)
             Text(viewModel.currentScanPath)
-                .font(.system(size: 11))
+                .font(.app(.caption))
                 .foregroundColor(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -273,7 +288,7 @@ struct SpaceAnalyzerView: View {
             Button("停止扫描") {
                 viewModel.cancelScan()
             }
-            .font(.system(size: 12.5, weight: .medium))
+            .font(.app(.body, weight: .medium))
             .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 16, verticalPadding: 7))
             .padding(.top, 4)
             Spacer()
@@ -289,7 +304,7 @@ struct SpaceAnalyzerView: View {
                     viewModel.navigateUp()
                 } label: {
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.app(.caption, weight: .semibold))
                         .padding(5)
                 }
                 .buttonStyle(AppleSecondaryButtonStyle())
@@ -307,7 +322,7 @@ struct SpaceAnalyzerView: View {
                                 viewModel.navigateToBreadcrumb(index: idx)
                             } label: {
                                 Text(node.name)
-                                    .font(.system(size: 12, weight: idx == viewModel.navigationStack.count - 1 ? .semibold : .regular))
+                                    .font(.app(.body, weight: idx == viewModel.navigationStack.count - 1 ? .semibold : .regular))
                                     .foregroundColor(idx == viewModel.navigationStack.count - 1 ? .primary : .secondary)
                             }
                             .buttonStyle(.plain)
@@ -318,7 +333,7 @@ struct SpaceAnalyzerView: View {
                 Spacer()
 
                 Text("总计 \(ByteFormatter.formatBytes(current.sizeBytes)) · \(current.fileCount) 个文件")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .font(.app(.body, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(.secondary)
             }
@@ -340,7 +355,7 @@ struct SpaceAnalyzerView: View {
                         .font(.system(size: 32))
                         .foregroundColor(.secondary.opacity(0.5))
                     Text("当前目录为空或没有可访问的子项")
-                        .font(.system(size: 13))
+                        .font(.app(.callout))
                         .foregroundColor(.secondary)
                     Spacer()
                 }
@@ -410,14 +425,14 @@ struct SpaceAnalyzerView: View {
                     let pct = Double(active.sizeBytes) / Double(total) * 100.0
                     HStack(spacing: 6) {
                         Image(systemName: active.isDirectory ? "folder.fill" : "doc.fill")
-                            .font(.system(size: 10))
+                            .font(.app(.caption2))
                             .foregroundColor(.accentColor)
                         Text(active.name)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.app(.caption, weight: .semibold))
                             .foregroundColor(.primary)
                             .lineLimit(1)
                         Text("\(ByteFormatter.formatBytes(active.sizeBytes)) (\(String(format: "%.1f%%", pct)))")
-                            .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                            .font(.app(.caption2, weight: .medium, design: .rounded))
                             .monospacedDigit()
                             .foregroundColor(.accentColor)
                     }
@@ -428,7 +443,7 @@ struct SpaceAnalyzerView: View {
                                 .fill(Self.segmentColors[idx % Self.segmentColors.count])
                                 .frame(width: 7, height: 7)
                             Text(child.name)
-                                .font(.system(size: 10.5))
+                                .font(.app(.caption2))
                                 .foregroundColor(.secondary)
                                 .lineLimit(1)
                         }
@@ -439,7 +454,7 @@ struct SpaceAnalyzerView: View {
                 }
                 Spacer()
                 Text("悬停按空格预览 · 右键更多")
-                    .font(.system(size: 10))
+                    .font(.app(.caption2))
                     .foregroundColor(.secondary.opacity(0.75))
             }
         }
@@ -453,18 +468,18 @@ struct SpaceAnalyzerView: View {
 
         return HStack(spacing: 10) {
             Image(systemName: node.isDirectory ? "folder.fill" : "doc.fill")
-                .font(.system(size: 14))
+                .font(.app(.callout))
                 .foregroundColor(node.isDirectory ? barColor : .secondary)
                 .frame(width: 20)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(node.name)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.app(.body, weight: .medium))
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 if node.isDirectory {
                     Text("\(node.fileCount) 个文件")
-                        .font(.system(size: 10))
+                        .font(.app(.caption2))
                         .foregroundColor(.secondary)
                 }
             }
@@ -480,13 +495,13 @@ struct SpaceAnalyzerView: View {
             .frame(height: 6)
 
             Text(String(format: "%.1f%%", pct))
-                .font(.system(size: 11, design: .rounded))
+                .font(.app(.caption, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(.secondary)
                 .frame(width: 44, alignment: .trailing)
 
             Text(ByteFormatter.formatBytes(node.sizeBytes))
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .font(.app(.body, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .frame(width: 74, alignment: .trailing)
 
@@ -495,7 +510,7 @@ struct SpaceAnalyzerView: View {
                     QuickLookCoordinator.shared.preview(path: node.path)
                 } label: {
                     Image(systemName: "eye")
-                        .font(.system(size: 11))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                 }
                 .buttonStyle(.plain)
@@ -506,7 +521,7 @@ struct SpaceAnalyzerView: View {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: node.path)])
                 } label: {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                 }
                 .buttonStyle(.plain)
@@ -518,7 +533,7 @@ struct SpaceAnalyzerView: View {
                         pendingTrashNode = node
                     } label: {
                         Image(systemName: "trash")
-                            .font(.system(size: 11))
+                            .font(.app(.caption))
                             .foregroundColor(.red.opacity(0.8))
                     }
                     .buttonStyle(.plain)
@@ -529,7 +544,7 @@ struct SpaceAnalyzerView: View {
 
                 if node.isDirectory {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.app(.caption2, weight: .semibold))
                         .foregroundColor(.secondary.opacity(0.55))
                 } else {
                     Spacer().frame(width: 8)

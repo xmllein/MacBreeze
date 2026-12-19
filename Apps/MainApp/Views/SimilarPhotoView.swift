@@ -1,5 +1,6 @@
 import AppKit
 import CoreKit
+import DesignKit
 import ImageIO
 import SimilarPhotoKit
 import SwiftUI
@@ -13,6 +14,8 @@ final class SimilarPhotoViewModel: ObservableObject {
     @Published var scannedPhotos = 0
     @Published var totalCandidates = 0
     @Published private(set) var wasCancelled = false
+    /// False until the user starts the first scan; the page waits for them instead of scanning on open.
+    @Published private(set) var hasStarted = false
     @Published var groups: [SimilarPhotoGroup] = []
     @Published var isTrashing = false
     @Published var bannerMessage: String?
@@ -58,6 +61,7 @@ final class SimilarPhotoViewModel: ObservableObject {
 
     func startScan() {
         scanTask?.cancel()
+        hasStarted = true
         isScanning = true
         currentScanPath = "正在扫描照片并计算离线感知哈希..."
         scannedPhotos = 0
@@ -165,7 +169,6 @@ private struct PhotoCompareContext: Identifiable {
 
 struct SimilarPhotoView: View {
     @ObservedObject var viewModel: SimilarPhotoViewModel
-    let onBack: () -> Void
     @State private var showTrashConfirm = false
     @State private var compareContext: PhotoCompareContext?
 
@@ -178,7 +181,7 @@ struct SimilarPhotoView: View {
                 InlineStatusBanner(
                     message: msg,
                     kind: viewModel.bannerKind,
-                    autoDismissSeconds: viewModel.bannerKind == .warning ? 7.0 : 4.5,
+                    autoDismissSeconds: 8,
                     onDismiss: { viewModel.bannerMessage = nil }
                 )
             }
@@ -187,17 +190,21 @@ struct SimilarPhotoView: View {
                 scanningView
             } else if viewModel.wasCancelled {
                 ScanCancelledView(onRescan: { viewModel.startScan() })
+            } else if !viewModel.hasStarted {
+                ScanStartView(
+                    icon: "photo.on.rectangle.angled",
+                    title: "查找连拍和相似的照片",
+                    detail: "在本机比对照片画面，把相似的照片归为一组，并推荐最清晰的一张保留。每组至少保留一张，选中的照片会移到废纸篓，可以恢复。",
+                    folders: ["图片", "桌面", "下载"],
+                    onStart: { viewModel.startScan() },
+                    onChooseFolder: { viewModel.pickCustomFolder() }
+                )
             } else {
                 toolbarRow
                 Divider().opacity(0.45)
                 groupList
                 Divider().opacity(0.55)
                 bottomBar
-            }
-        }
-        .onAppear {
-            if viewModel.groups.isEmpty && !viewModel.isScanning && !viewModel.wasCancelled {
-                viewModel.startScan()
             }
         }
         .sheet(item: $compareContext) { ctx in
@@ -225,15 +232,14 @@ struct SimilarPhotoView: View {
     private var topHeader: some View {
         ModuleHeaderView(
             title: "相似照片清理",
-            subtitle: "100% 本地离线 dHash 感知哈希比对，自动推荐最清晰照片",
-            onBack: onBack
+            subtitle: "找出连拍和相似的照片，推荐保留最清晰的一张"
         ) {
             Button {
                 viewModel.pickCustomFolder()
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "folder").font(.system(size: 11))
-                    Text(viewModel.scanScopeLabel).font(.system(size: 11.5, weight: .medium))
+                    Image(systemName: "folder").font(.app(.caption))
+                    Text(viewModel.scanScopeLabel).font(.app(.caption, weight: .medium))
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
@@ -244,7 +250,7 @@ struct SimilarPhotoView: View {
                 Button("默认目录") {
                     viewModel.resetToDefaultFolders()
                 }
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.app(.caption, weight: .medium))
                 .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 10, verticalPadding: 5))
             }
 
@@ -252,7 +258,7 @@ struct SimilarPhotoView: View {
                 viewModel.startScan()
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.app(.body, weight: .semibold))
                     .frame(width: 28, height: 26)
             }
             .buttonStyle(AppleSecondaryButtonStyle())
@@ -267,17 +273,17 @@ struct SimilarPhotoView: View {
             Spacer()
             LivelyScanRadarOrb(isScanning: true, isClean: false)
             Text("正在离线分析照片相似度...")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.app(.headline, weight: .semibold))
             if viewModel.totalCandidates > 0 {
                 ProgressView(value: Double(viewModel.scannedPhotos), total: Double(viewModel.totalCandidates))
                     .frame(width: 280)
                 Text("已分析 \(viewModel.scannedPhotos) / \(viewModel.totalCandidates) 张照片")
-                    .font(.system(size: 12))
+                    .font(.app(.body))
                     .monospacedDigit()
                     .foregroundColor(.secondary)
             }
             Text(viewModel.currentScanPath)
-                .font(.system(size: 11))
+                .font(.app(.caption))
                 .foregroundColor(.secondary.opacity(0.8))
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -286,7 +292,7 @@ struct SimilarPhotoView: View {
             Button("取消扫描") {
                 viewModel.cancelScan()
             }
-            .font(.system(size: 12.5, weight: .medium))
+            .font(.app(.body, weight: .medium))
             .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 16, verticalPadding: 7))
             .padding(.top, 6)
             Spacer()
@@ -298,7 +304,7 @@ struct SimilarPhotoView: View {
         HStack(spacing: 12) {
             HStack(spacing: 6) {
                 Text("匹配灵敏度:")
-                    .font(.system(size: 11.5))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                 Picker("", selection: $viewModel.sensitivity) {
                     ForEach(SimilaritySensitivity.allCases) { sens in
@@ -315,7 +321,7 @@ struct SimilarPhotoView: View {
             Spacer()
 
             Text("共 \(viewModel.groups.count) 组相似照片 · 可释放 \(ByteFormatter.formatBytes(viewModel.totalReclaimableBytes))")
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.app(.caption, weight: .medium))
                 .monospacedDigit()
                 .foregroundColor(.secondary)
         }
@@ -332,9 +338,9 @@ struct SimilarPhotoView: View {
                         .font(.system(size: 36))
                         .foregroundStyle(ApplePalette.mintGradient)
                     Text("未发现相似照片")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.app(.headline, weight: .semibold))
                     Text("可尝试切换为「宽松」灵敏度，或选择包含连拍照片的文件夹")
-                        .font(.system(size: 12))
+                        .font(.app(.body))
                         .foregroundColor(.secondary)
                     Spacer()
                 }
@@ -356,14 +362,14 @@ struct SimilarPhotoView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "photo.on.rectangle.angled")
-                    .font(.system(size: 12))
+                    .font(.app(.body))
                     .foregroundColor(.purple)
                 Text("\(group.photos.count) 张相似照片")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.app(.callout, weight: .semibold))
                 ApplePillBadge(text: "相似度 \(group.similarityPercent)%", tint: .purple)
                 Spacer()
                 Text("可释放 \(ByteFormatter.formatBytes(group.reclaimableBytes))")
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .font(.app(.caption, weight: .medium, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(.secondary)
 
@@ -372,9 +378,9 @@ struct SimilarPhotoView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "rectangle.split.2x1")
-                            .font(.system(size: 10.5, weight: .medium))
+                            .font(.app(.caption2, weight: .medium))
                         Text("大图对比")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.app(.caption, weight: .medium))
                     }
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
@@ -450,7 +456,7 @@ struct SimilarPhotoView: View {
 
             HStack(spacing: 4) {
                 Text(photo.fileName)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 2)
@@ -469,7 +475,7 @@ struct SimilarPhotoView: View {
                     QuickLookCoordinator.shared.preview(path: photo.path)
                 } label: {
                     Image(systemName: "eye")
-                        .font(.system(size: 10))
+                        .font(.app(.caption2))
                         .foregroundColor(.secondary)
                 }
                 .buttonStyle(.plain)
@@ -480,7 +486,7 @@ struct SimilarPhotoView: View {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: photo.path)])
                 } label: {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 10))
+                        .font(.app(.caption2))
                         .foregroundColor(.secondary)
                 }
                 .buttonStyle(.plain)
@@ -489,7 +495,7 @@ struct SimilarPhotoView: View {
             }
 
             Text("\(photo.resolutionText) · \(ByteFormatter.formatBytes(photo.sizeBytes))")
-                .font(.system(size: 10))
+                .font(.app(.caption2))
                 .monospacedDigit()
                 .foregroundColor(.secondary)
                 .lineLimit(1)
@@ -499,17 +505,17 @@ struct SimilarPhotoView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 10) {
-            Button("取消全选") {
+            Button("取消选择") {
                 viewModel.deselectAll()
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.app(.body, weight: .medium))
             .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
             .disabled(viewModel.selectedCount == 0 || viewModel.isTrashing)
 
-            Button("一键选留最佳") {
+            Button("智能推荐") {
                 viewModel.selectRecommended()
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.app(.body, weight: .medium))
             .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
             .disabled(viewModel.groups.isEmpty || viewModel.isTrashing)
 
@@ -517,10 +523,10 @@ struct SimilarPhotoView: View {
 
             VStack(alignment: .trailing, spacing: 1) {
                 Text("已选 \(viewModel.selectedCount) 张照片")
-                    .font(.system(size: 11))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                 Text(ByteFormatter.formatBytes(viewModel.selectedBytes))
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(.app(.callout, weight: .bold, design: .rounded))
                     .monospacedDigit()
             }
 
@@ -528,7 +534,7 @@ struct SimilarPhotoView: View {
                 showTrashConfirm = true
             } label: {
                 Text(viewModel.isTrashing ? "正在处理..." : "移至废纸篓")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.app(.callout, weight: .semibold))
                     .padding(.horizontal, 18)
                     .padding(.vertical, 8)
             }
@@ -570,17 +576,17 @@ private struct PhotoGroupCompareSheet: View {
                 // Sheet Top Header
                 HStack(spacing: 10) {
                     Image(systemName: "rectangle.split.2x1")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.app(.callout, weight: .semibold))
                         .foregroundColor(.purple)
                     Text("相似照片并排对比")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.app(.headline, weight: .semibold))
                     ApplePillBadge(text: "相似度 \(group.similarityPercent)%", tint: .purple)
                     ApplePillBadge(text: "共 \(group.photos.count) 张", tint: .secondary)
                     Spacer()
                     Button("完成") {
                         onClose()
                     }
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.app(.body, weight: .semibold))
                     .buttonStyle(ApplePrimaryButtonStyle(horizontalPadding: 16, verticalPadding: 6))
                 }
                 .padding(.horizontal, 18)
@@ -635,7 +641,7 @@ private struct PhotoGroupCompareSheet: View {
                                             .padding(4)
                                     } else if photo.isSelected {
                                         Image(systemName: "trash.circle.fill")
-                                            .font(.system(size: 14))
+                                            .font(.app(.callout))
                                             .foregroundColor(.red)
                                             .background(Circle().fill(Color.white))
                                             .padding(4)
@@ -749,7 +755,7 @@ private struct PhotoGroupCompareSheet: View {
                     QuickLookCoordinator.shared.preview(path: photo.path)
                 } label: {
                     Image(systemName: "eye")
-                        .font(.system(size: 11.5))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                         .frame(width: 24, height: 24)
                         .background(Circle().fill(Color.primary.opacity(0.06)))
@@ -761,7 +767,7 @@ private struct PhotoGroupCompareSheet: View {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: photo.path)])
                 } label: {
                     Image(systemName: "folder")
-                        .font(.system(size: 11))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                         .frame(width: 24, height: 24)
                         .background(Circle().fill(Color.primary.opacity(0.06)))
@@ -784,7 +790,7 @@ private struct PhotoGroupCompareSheet: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(photo.fileName)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.app(.body, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.middle)
 
@@ -793,12 +799,12 @@ private struct PhotoGroupCompareSheet: View {
                     Label(ByteFormatter.formatBytes(photo.sizeBytes), systemImage: "internaldrive")
                     Label(String(format: "清晰度 %.0f", photo.sharpnessScore), systemImage: "sparkles")
                 }
-                .font(.system(size: 10.5, design: .rounded))
+                .font(.app(.caption2, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(.secondary)
 
                 Text("修改时间：\(Self.dateFormatter.string(from: photo.modifiedDate))")
-                    .font(.system(size: 10))
+                    .font(.app(.caption2))
                     .foregroundColor(.secondary.opacity(0.85))
             }
 
@@ -807,13 +813,13 @@ private struct PhotoGroupCompareSheet: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: photo.isSelected ? "arrow.uturn.backward.circle.fill" : "trash.circle.fill")
-                        .font(.system(size: 13))
+                        .font(.app(.callout))
                     Text(
                         photo.isSelected
                             ? "已标记移至废纸篓（点击改为保留）"
                             : (isLastKept ? "本组仅剩这一张保留，不能移除" : "当前保留（点击标记移至废纸篓）")
                     )
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.app(.body, weight: .semibold))
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 7)
@@ -860,7 +866,7 @@ private struct AsyncPhotoThumbnail: View {
                     .aspectRatio(contentMode: contentMode)
             } else {
                 Image(systemName: "photo")
-                    .font(.system(size: 20))
+                    .font(.app(.title))
                     .foregroundColor(.secondary.opacity(0.5))
             }
         }

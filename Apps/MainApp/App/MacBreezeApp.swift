@@ -222,6 +222,17 @@ struct MacBreezeApp: App {
     @NSApplicationDelegateAdaptor(MainAppDelegate.self) var appDelegate
     @StateObject private var viewModel = MainViewModel()
 
+    private static let toolShortcuts: [(id: String, title: String)] = [
+        ("large_file", "大文件清理"),
+        ("duplicate_file", "重复文件清理"),
+        ("similar_photo", "相似照片清理"),
+        ("space_analyze", "磁盘空间分析"),
+        ("uninstaller", "应用卸载"),
+        ("startup", "开机启动项"),
+        ("privacy", "隐私设备守护"),
+        ("network_speed", "网络测速"),
+    ]
+
     var body: some Scene {
         Window("MacBreeze", id: "main") {
             RootContainerView(viewModel: viewModel)
@@ -232,13 +243,21 @@ struct MacBreezeApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .appSettings) {
-                Button("偏好设置与权限中心...") {
+                Button("设置与权限…") {
                     _ = viewModel.openFeature(id: "settings")
                 }
                 .keyboardShortcut(",", modifiers: .command)
             }
             CommandMenu("导航") {
-                Button("概览首页") {
+                Button("返回上一页") {
+                    viewModel.goBack()
+                }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(!viewModel.canGoBack)
+
+                Divider()
+
+                Button("概览") {
                     viewModel.returnHomeKeepingSession()
                 }
                 .keyboardShortcut("0", modifiers: .command)
@@ -250,10 +269,20 @@ struct MacBreezeApp: App {
 
                 Divider()
 
-                Button(viewModel.isSidebarExpanded ? "收起侧边栏" : "展开侧边栏") {
+                // Same order as the sidebar, ⌘2 to ⌘9.
+                ForEach(Array(Self.toolShortcuts.enumerated()), id: \.offset) { index, tool in
+                    Button(tool.title) {
+                        _ = viewModel.openFeature(id: tool.id)
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 2))), modifiers: .command)
+                }
+
+                Divider()
+
+                Button(viewModel.isSidebarExpanded ? "隐藏边栏" : "显示边栏") {
                     viewModel.isSidebarExpanded.toggle()
                 }
-                .keyboardShortcut("\\", modifiers: .command)
+                .keyboardShortcut("s", modifiers: [.command, .control])
             }
         }
     }

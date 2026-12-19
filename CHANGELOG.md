@@ -7,7 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **A first-launch guide.** The first time the main window opens, a sheet shows whether Full Disk Access, the privileged helper and the menu bar monitor are set up, with a button for each, and explains that Smart Scan deletes caches directly while every other tool uses the Trash. It is not shown when the window was opened from the menu bar for a specific tool.
+- **Smart Scan lists everything a rule will delete.** Under a rule's preview, *查看完整清单* opens every item the clean would remove, with search, Quick Look and Finder links. Unchecking an item keeps it: the rule's size, the selected total and the confirmation all leave it out, and it is kept even when another selected rule covers the folder it is in.
+- **Cleaning shows its progress and can be stopped.** The Smart Scan bottom bar shows how many items are done and how much space is freed, and *停止清理* stops before the next item. The summary says the clean was stopped and how many items were not touched. A clean that finishes while you are on another page is shown the next time you open Smart Scan.
+
 ### Changed
+- **The sidebar is on every page, including the overview.** The home screen used to be a narrow panel without the sidebar that slid a tool drawer open, while every tool page had a sidebar; now the overview (*概览*) is a page in the main window like the others, with disk space, the Smart Scan button, all tools and quick scans. The compact window mode and its window animation are gone. The sidebar hides and shows with ⌃⌘S on every page.
+- **Back goes to the previous page.** Every page has the same header with a back button, and ⌘[ (*导航 → 返回上一页*) does the same; it used to always return home. Smart Scan's own top bar and the summary page without a header now use that header too, and a running scan has a *停止扫描* button there.
+- **One type scale.** Text uses six levels from the new `DesignKit` module instead of about a dozen hard-coded sizes, in the main window and the menu bar popover alike.
+- **Tools no longer scan as soon as you open them.** Large Files, Duplicate Files, Similar Photos and Space Analyzer first show which folders they will read, that macOS may ask for access to them, and a *开始扫描* button. Changing the size threshold before the first scan no longer starts one.
+- **Large Files warns about selected files the filter hides.** With a category filter on, a bar says how many selected files are in other categories and will be moved to the Trash too, with a button to show them; the confirmation says so as well.
+- **The home screen no longer calls scanning read-only and "never touching documents".** It now reads *扫描不改动文件 · 删除前都会先问你*.
+- **One name for each tool and action.** The sidebar, home grid, page titles, menus and menu bar now all say *应用卸载*, *隐私设备守护*, *开机启动项* and *设置与权限*; deselecting is always *取消选择*, restoring the suggested selection is always *智能推荐*, and scanning again is always *重新扫描*. The menu bar's *打开主程序 · 深度体检* is now *打开 MacBreeze*.
+- **Page subtitles say what a tool does for you** instead of how it works (no more CoreMediaIO, dHash or SHA-256 in the interface). The architecture card at the bottom of *设置与权限* now shows the version, with links to the website and to report a problem.
+- **Buttons follow your accent color.** Primary buttons and the home *开始扫描* button use the accent color from System Settings instead of a fixed blue, and every button looks disabled when it is. Each tool's color is defined once, so the sidebar and the home grid always agree.
+- **Keyboard shortcuts for every tool.** ⌘2 to ⌘9 open the eight tools in sidebar order, and the sidebar toggles with ⌃⌘S, as in other Mac apps.
+- **Clicking a Smart Scan row selects it**, as in the other tools; the chevron on the right opens its details. Rules that found nothing fold into one *另有 N 项很干净* line after the scan.
+- **Large Files can scan a folder you pick**, like Duplicate Files and Similar Photos.
+- **Warnings and errors stay until you close them**, and long messages are no longer cut off after two lines. Success messages stay for 8 seconds.
 - **Smart Scan always asks before it deletes.** The confirmation says how many items and how much space, and that these files are deleted directly, not moved to the Trash. It used to ask only when a *cautious* item was selected. The button now reads *清理所选项*.
 - **The menu bar asks before acting.** *Quick clean*, quitting an app from the process list, and cleaning an uninstalled app's leftovers each show a confirmation in the popover first; *Quick clean* offers to open the full list in Smart Scan.
 - **The Uninstaller no longer preselects an app.** It used to select the first app on opening and the next app after an uninstall. When the chosen app is running, the confirmation says so and MacBreeze asks it to quit first; if it does not quit, nothing is removed.

@@ -36,6 +36,11 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .target(
+            name: "DesignKit",
+            path: "Core/DesignKit",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .target(
             name: "XPCKit",
             path: "Core/XPCKit",
             swiftSettings: [.swiftLanguageMode(.v6)]
@@ -125,6 +130,7 @@ let package = Package(
             name: "MenuBarAgent",
             dependencies: [
                 "CoreKit",
+                "DesignKit",
                 "XPCKit",
                 "MonitorKit",
                 "JunkCleanKit",
@@ -139,6 +145,7 @@ let package = Package(
             name: "MainApp",
             dependencies: [
                 "CoreKit",
+                "DesignKit",
                 "XPCKit",
                 "MonitorKit",
                 "JunkCleanKit",

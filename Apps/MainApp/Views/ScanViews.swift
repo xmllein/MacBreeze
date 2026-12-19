@@ -1,16 +1,18 @@
 import AppKit
 import CoreKit
+import DesignKit
 import JunkCleanKit
 import SwiftUI
 
 struct ScanResultView: View {
-    @Environment(\.isSidebarVisible) private var isSidebarVisible
-    @Environment(\.toggleSidebarAction) private var toggleSidebarAction
     @ObservedObject var viewModel: MainViewModel
     @State private var collapsedCategories: Set<JunkCategory> = []
     @State private var expandedRuleIDs: Set<String> = []
     @State private var hoveredRuleID: String?
     @State private var showCleanConfirm = false
+    @State private var itemsSheetResult: RuleScanResult?
+    /// Categories whose rules that found nothing are listed one by one instead of folded.
+    @State private var shownCleanCategories: Set<JunkCategory> = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -29,54 +31,33 @@ struct ScanResultView: View {
         } message: {
             Text(cleanConfirmMessage)
         }
+        .sheet(item: $itemsSheetResult) { result in
+            RuleItemsSheet(viewModel: viewModel, result: result, onClose: { itemsSheetResult = nil })
+        }
     }
 
     // MARK: - Top Navigation & Guided Stepper
 
     private var topNavigationBar: some View {
-        HStack(spacing: 10) {
-            if let toggleSidebar = toggleSidebarAction {
-                Button {
-                    toggleSidebar()
-                } label: {
-                    Image(systemName: "sidebar.left")
-                        .font(.system(size: 12, weight: .medium))
-                        .frame(width: 26, height: 24)
-                }
-                .buttonStyle(AppleSecondaryButtonStyle())
-                .help(isSidebarVisible ? "收起侧边栏" : "展开侧边栏")
-            }
+        ModuleHeaderView(
+            title: "智能扫描",
+            subtitle: isScanning ? "正在查找可以清理的缓存和日志" : "勾选要清理的项目，确认后删除"
+        ) {
+            GuidedStepHeader(currentStep: isScanning ? 1 : 2)
 
-            if !isSidebarVisible || isScanning {
+            if isScanning {
                 Button {
                     viewModel.cancelScanAndReturnHome()
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text(isScanning ? "取消并返回" : "返回首页")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5)
+                    Text("停止扫描")
+                        .font(.app(.body, weight: .medium))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
                 }
                 .buttonStyle(AppleSecondaryButtonStyle())
+                .padding(.leading, 6)
             }
-
-            Spacer()
-
-            GuidedStepHeader(currentStep: isScanning ? 1 : 2)
-
-            Spacer()
-
-            // Balance left button width for centered stepper
-            Color.clear.frame(width: isSidebarVisible && !isScanning ? 28 : 92, height: 1)
         }
-        .padding(.leading, isSidebarVisible ? 18 : 80) // macOS traffic lights clearance when sidebar is hidden
-        .padding(.trailing, 24)
-        .padding(.top, 14)
-        .padding(.bottom, 10)
-        .background(.ultraThinMaterial)
     }
 
     // MARK: - Smart Summary Header
@@ -92,11 +73,11 @@ struct ScanResultView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(isScanning ? "正在智能扫描你的 Mac" : (viewModel.totalFoundBytes > 0 ? "发现可释放空间" : "你的 Mac 非常干净"))
-                            .font(.system(size: 18, weight: .semibold, design: .rounded))
+                            .font(.app(.headline, weight: .semibold, design: .rounded))
                             .foregroundColor(.primary)
 
                         Text(ByteFormatter.formatBytes(viewModel.totalFoundBytes))
-                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .font(.app(.title, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .contentTransition(.numericText())
                             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.totalFoundBytes)
@@ -110,20 +91,20 @@ struct ScanResultView: View {
                     if isScanning {
                         HStack(spacing: 8) {
                             Text("已完成 \(viewModel.completedRulesCount) / \(max(viewModel.totalRulesCount, 1)) 项规则")
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.app(.caption, weight: .medium))
                                 .monospacedDigit()
                                 .foregroundColor(.secondary)
                             Text("·")
                                 .foregroundColor(.secondary.opacity(0.6))
                             Text(viewModel.currentScanPath)
-                                .font(.system(size: 11.5))
+                                .font(.app(.caption))
                                 .foregroundColor(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
                     } else {
-                        Text("已为你自动勾选安全可清理的「建议清理」项；标记「谨慎清理」的项目默认保留，点击条目可展开查看大文件详情。")
-                            .font(.system(size: 12))
+                        Text("已为你自动勾选安全可清理的「建议清理」项；标记「谨慎清理」的项目默认不勾选。点右侧箭头可以查看每项的明细。")
+                            .font(.app(.body))
                             .foregroundColor(.secondary)
                             .lineLimit(2)
                     }
@@ -134,10 +115,12 @@ struct ScanResultView: View {
                 // Smart selection preset controls (shown once results arrive)
                 if !isScanning && viewModel.cleanableCount > 0 {
                     HStack(spacing: 6) {
+                        // Selection is frozen while a clean works through it.
                         presetButton(title: "智能推荐", icon: "wand.and.stars", action: { viewModel.selectRecommended() })
                         presetButton(title: "全选", icon: "checkmark.circle", action: { viewModel.selectAllCleanable() })
-                        presetButton(title: "清空", icon: "circle", action: { viewModel.deselectAll() })
+                        presetButton(title: "取消选择", icon: "circle", action: { viewModel.deselectAll() })
                     }
+                    .disabled(viewModel.isCleaning)
                 }
             }
 
@@ -155,9 +138,9 @@ struct ScanResultView: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 10.5))
+                    .font(.app(.caption2))
                 Text(title)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
@@ -185,7 +168,7 @@ struct ScanResultView: View {
 
     private func categoryCard(category: JunkCategory, items: [RuleScanResult]) -> some View {
         let catTotal = items.reduce(0) { $0 + $1.totalBytes }
-        let catSelected = items.filter(\.isSelected).reduce(0) { $0 + $1.totalBytes }
+        let catSelected = items.filter(\.isSelected).reduce(0) { $0 &+ viewModel.bytesToRemove(for: $1) }
         let cleanableItems = items.filter { $0.totalBytes > 0 }
         let allCategorySelected = !cleanableItems.isEmpty && cleanableItems.allSatisfy(\.isSelected)
         let isCollapsed = collapsedCategories.contains(category)
@@ -203,11 +186,11 @@ struct ScanResultView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
                         Text(category.displayName)
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .font(.app(.callout, weight: .semibold))
                             .foregroundColor(.primary)
 
                         Text(subtitleForCategory(category))
-                            .font(.system(size: 11))
+                            .font(.app(.caption))
                             .foregroundColor(.secondary)
                     }
 
@@ -216,7 +199,7 @@ struct ScanResultView: View {
                             ? "等待检测..."
                             : "共发现 \(ByteFormatter.formatBytes(catTotal)) · 已选 \(ByteFormatter.formatBytes(catSelected))"
                     )
-                    .font(.system(size: 11))
+                    .font(.app(.caption))
                     .monospacedDigit()
                     .foregroundColor(.secondary)
                 }
@@ -227,10 +210,11 @@ struct ScanResultView: View {
                     Button(allCategorySelected ? "取消本类" : "全选本类") {
                         viewModel.toggleCategorySelection(category)
                     }
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.app(.caption, weight: .medium))
                     .foregroundColor(.accentColor)
                     .buttonStyle(.plain)
                     .padding(.trailing, 6)
+                    .disabled(viewModel.isCleaning)
                 }
 
                 Button {
@@ -243,7 +227,7 @@ struct ScanResultView: View {
                     }
                 } label: {
                     Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.app(.caption, weight: .semibold))
                         .foregroundColor(.secondary)
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
@@ -256,12 +240,47 @@ struct ScanResultView: View {
             if !isCollapsed && !items.isEmpty {
                 Divider().opacity(0.5).padding(.horizontal, 14)
 
+                // After the scan, rules that found nothing fold into one line so the ones that
+                // matter are not scattered among them.
+                let foldClean = !isScanning && !shownCleanCategories.contains(category)
+                let cleanItems = items.filter { $0.totalBytes == 0 }
+                let rows = foldClean ? items.filter { $0.totalBytes > 0 } : items
+
                 VStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
                         ruleRow(item)
-                        if index < items.count - 1 {
+                        if index < rows.count - 1 {
                             Divider().opacity(0.35).padding(.leading, 44).padding(.trailing, 14)
                         }
+                    }
+
+                    if !isScanning && !cleanItems.isEmpty {
+                        if !rows.isEmpty {
+                            Divider().opacity(0.35).padding(.leading, 44).padding(.trailing, 14)
+                        }
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                if foldClean {
+                                    shownCleanCategories.insert(category)
+                                } else {
+                                    shownCleanCategories.remove(category)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "checkmark.circle")
+                                    .font(.app(.caption))
+                                    .foregroundColor(.green.opacity(0.85))
+                                Text(foldClean ? "另有 \(cleanItems.count) 项很干净，点击查看" : "收起很干净的 \(cleanItems.count) 项")
+                                    .font(.app(.caption))
+                                    .foregroundColor(.secondary)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -289,12 +308,12 @@ struct ScanResultView: View {
                 ))
                 .labelsHidden()
                 .toggleStyle(.checkbox)
-                .disabled(item.totalBytes == 0 || isScanning)
+                .disabled(item.totalBytes == 0 || isScanning || viewModel.isCleaning)
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 7) {
                         Text(item.rule.name)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.app(.callout, weight: .medium))
                             .foregroundColor(item.totalBytes == 0 ? .secondary : .primary)
 
                         if item.totalBytes > 0 {
@@ -306,13 +325,17 @@ struct ScanResultView: View {
 
                         if item.fileCount > 0 {
                             Text("\(item.fileCount) 项")
-                                .font(.system(size: 10.5))
+                                .font(.app(.caption2))
                                 .foregroundColor(.secondary.opacity(0.85))
+                        }
+                        let keptCount = viewModel.excludedCount(forRule: item.id)
+                        if keptCount > 0 {
+                            ApplePillBadge(text: "已保留 \(keptCount) 项", tint: .blue)
                         }
                     }
 
                     Text(item.rule.description)
-                        .font(.system(size: 11))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
@@ -321,23 +344,31 @@ struct ScanResultView: View {
 
                 if item.totalBytes == 0 {
                     Text("很干净")
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.app(.caption, weight: .medium))
                         .foregroundColor(.green.opacity(0.85))
                 } else {
-                    Text(ByteFormatter.formatBytes(item.totalBytes))
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    Text(ByteFormatter.formatBytes(viewModel.bytesToRemove(for: item)))
+                        .font(.app(.callout, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundColor(item.isSelected ? .primary : .secondary)
                         .frame(minWidth: 72, alignment: .trailing)
                 }
 
                 if hasDetails {
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(.secondary.opacity(0.8))
-                        .frame(width: 16)
+                    Button {
+                        toggleExpanded(item.id)
+                    } label: {
+                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                            .font(.app(.caption2, weight: .semibold))
+                            .foregroundColor(.secondary.opacity(0.8))
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(isExpanded ? "收起" : "查看占用最多的几项")
+                    .accessibilityLabel(isExpanded ? "收起明细" : "展开明细")
                 } else {
-                    Color.clear.frame(width: 16)
+                    Color.clear.frame(width: 22)
                 }
             }
             .padding(.horizontal, 14)
@@ -347,45 +378,40 @@ struct ScanResultView: View {
             .onHover { hovering in
                 hoveredRuleID = hovering ? item.id : (hoveredRuleID == item.id ? nil : hoveredRuleID)
             }
+            // Clicking a row selects it, as in the other tools; the chevron opens the details.
             .onTapGesture {
-                guard hasDetails else { return }
-                withAnimation(.easeInOut(duration: 0.16)) {
-                    if isExpanded {
-                        expandedRuleIDs.remove(item.id)
-                    } else {
-                        expandedRuleIDs.insert(item.id)
-                    }
-                }
+                guard item.totalBytes > 0, !isScanning, !viewModel.isCleaning else { return }
+                viewModel.toggleRuleSelection(id: item.id)
             }
 
             // Expandable top matched files preview
             if isExpanded && hasDetails {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("占用最高的条目预览（共 \(item.fileCount) 项）：")
-                        .font(.system(size: 10.5, weight: .medium))
+                    Text("占用最多的几项：")
+                        .font(.app(.caption2, weight: .medium))
                         .foregroundColor(.secondary)
                         .padding(.bottom, 2)
 
                     ForEach(Array(item.topEntries.prefix(5).enumerated()), id: \.offset) { _, entry in
                         HStack(spacing: 8) {
                             Image(systemName: entry.isDirectory ? "folder.fill" : "doc.fill")
-                                .font(.system(size: 10.5))
+                                .font(.app(.caption2))
                                 .foregroundColor(.secondary)
                             Text(URL(fileURLWithPath: entry.path).lastPathComponent)
-                                .font(.system(size: 11.5))
+                                .font(.app(.caption))
                                 .foregroundColor(.primary.opacity(0.9))
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                                 .help(entry.path)
                             Spacer()
                             Text(ByteFormatter.formatBytes(entry.sizeBytes))
-                                .font(.system(size: 11, design: .monospaced))
+                                .font(.app(.caption, design: .monospaced))
                                 .foregroundColor(.secondary)
                             Button {
                                 QuickLookCoordinator.shared.preview(path: entry.path)
                             } label: {
                                 Image(systemName: "eye")
-                                    .font(.system(size: 10))
+                                    .font(.app(.caption2))
                                     .foregroundColor(.secondary)
                                     .frame(width: 20, height: 20)
                                     .contentShape(Rectangle())
@@ -398,7 +424,7 @@ struct ScanResultView: View {
                                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.path)])
                             } label: {
                                 Image(systemName: "magnifyingglass")
-                                    .font(.system(size: 10))
+                                    .font(.app(.caption2))
                                     .foregroundColor(.secondary)
                                     .frame(width: 20, height: 20)
                                     .contentShape(Rectangle())
@@ -416,6 +442,20 @@ struct ScanResultView: View {
                         }
                         .fileContextMenu(path: entry.path)
                     }
+
+                    Button {
+                        itemsSheetResult = item
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "list.bullet")
+                                .font(.app(.caption2))
+                            Text("查看完整清单，选择要保留的项目…")
+                                .font(.app(.caption, weight: .medium))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(.accentColor)
+                    .padding(.top, 3)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
@@ -430,17 +470,19 @@ struct ScanResultView: View {
     private var stickyBottomBar: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                if isScanning {
+                if viewModel.isCleaning {
+                    cleaningProgress
+                } else if isScanning {
                     Text("正在安全分析目录，不会修改任何文件...")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.app(.body, weight: .medium))
                         .foregroundColor(.secondary)
                 } else if viewModel.selectedBytes > 0 {
                     HStack(spacing: 6) {
                         Text("已选 \(viewModel.selectedCount) 项 · 预计释放")
-                            .font(.system(size: 12.5))
+                            .font(.app(.body))
                             .foregroundColor(.secondary)
                         Text(ByteFormatter.formatBytes(viewModel.selectedBytes))
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .font(.app(.callout, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundColor(.primary)
 
@@ -450,22 +492,40 @@ struct ScanResultView: View {
                     }
                 } else {
                     Text(viewModel.totalFoundBytes > 0 ? "请勾选需要清理的条目，或点击上方「智能推荐」" : "未发现需要清理的冗余缓存")
-                        .font(.system(size: 12))
+                        .font(.app(.body))
                         .foregroundColor(.secondary)
                 }
             }
 
             Spacer()
 
-            if !isScanning {
+            if viewModel.isCleaning {
+                Button {
+                    viewModel.cancelClean()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "stop.fill")
+                            .font(.app(.caption2))
+                        Text("停止清理")
+                            .font(.app(.body, weight: .medium))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                }
+                .buttonStyle(AppleSecondaryButtonStyle())
+                .disabled(viewModel.cleanProgress?.phase == .removingSystemItems)
+                .help(viewModel.cleanProgress?.phase == .removingSystemItems
+                    ? "系统级项目正在由特权助手一次性删除，无法中途停止"
+                    : "在下一项之前停止；已经删除的文件无法恢复")
+            } else if !isScanning {
                 Button {
                     viewModel.startScan(category: viewModel.activeScanCategory)
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 11.5))
+                            .font(.app(.caption))
                         Text("重新扫描")
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.app(.body, weight: .medium))
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -483,10 +543,10 @@ struct ScanResultView: View {
                                 .tint(.white)
                         } else {
                             Image(systemName: "sparkles")
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.app(.body, weight: .semibold))
                         }
                         Text(viewModel.isCleaning ? "正在清理..." : "清理所选项")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.app(.callout, weight: .semibold))
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 9)
@@ -505,6 +565,52 @@ struct ScanResultView: View {
         .background(.ultraThinMaterial)
     }
 
+    /// Progress bar and status line shown in the bottom bar while a clean runs.
+    private var cleaningProgress: some View {
+        let progress = viewModel.cleanProgress
+        let status: String
+        switch progress?.phase {
+        case .removing?:
+            status = "正在删除 \(progress?.completed ?? 0) / \(progress?.total ?? 0) 项 · 已释放 \(ByteFormatter.formatBytes(progress?.freedBytes ?? 0))"
+        case .removingSystemItems?:
+            status = "正在由特权助手删除系统级项目…"
+        case .preparing?, nil:
+            status = "正在列出要删除的项目…"
+        }
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(status)
+                .font(.app(.body, weight: .medium))
+                .monospacedDigit()
+                .foregroundColor(.primary)
+            if let fraction = progress?.fraction {
+                ProgressView(value: fraction)
+                    .frame(maxWidth: 360)
+            } else {
+                ProgressView()
+                    .progressViewStyle(.linear)
+                    .frame(maxWidth: 360)
+            }
+            if let current = progress?.currentItem, !current.isEmpty, progress?.phase == .removing {
+                Text(current)
+                    .font(.app(.caption2))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 360, alignment: .leading)
+            }
+        }
+    }
+
+    private func toggleExpanded(_ id: String) {
+        withAnimation(.easeInOut(duration: 0.16)) {
+            if expandedRuleIDs.contains(id) {
+                expandedRuleIDs.remove(id)
+            } else {
+                expandedRuleIDs.insert(id)
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private var cleanConfirmTitle: String {
@@ -520,6 +626,9 @@ struct ScanResultView: View {
             "将删除 \(viewModel.selectedCount) 项缓存与日志，共 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。",
             "这些文件会被直接删除，不会进入废纸篓，删除后无法恢复。",
         ]
+        if viewModel.excludedTotalCount > 0 {
+            lines.append("你选择保留的 \(viewModel.excludedTotalCount) 项不会删除。")
+        }
         if viewModel.cautiousSelectedCount > 0 {
             lines.append("「谨慎清理」项可能包含登录状态、离线数据或下载缓存，相关应用可能需要重新登录或重新下载。")
         }
@@ -579,6 +688,9 @@ struct CleanCompleteView: View {
     }
 
     private var headline: String {
+        if summary.wasCancelled {
+            return freedNothing ? "清理已停止，没有删除文件" : "清理已停止"
+        }
         if freedNothing {
             return hasIssues || summary.skippedCount > 0 ? "没有删除任何文件" : "没有需要删除的文件"
         }
@@ -586,6 +698,12 @@ struct CleanCompleteView: View {
     }
 
     private var footnote: String {
+        if summary.wasCancelled {
+            let rest = summary.notAttemptedCount > 0 ? "剩下的 \(summary.notAttemptedCount) 项没有处理，" : ""
+            return freedNothing
+                ? "\(rest)可以重新扫描后再清理。"
+                : "已经删除的文件无法恢复；\(rest)可以重新扫描后再清理。"
+        }
         if freedNothing {
             if hasIssues {
                 return "所选项目都没能删除，原因见下方。"
@@ -599,14 +717,9 @@ struct CleanCompleteView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Spacer()
+            ModuleHeaderView(title: "智能扫描", subtitle: summary.wasCancelled ? "清理已停止" : "清理结果") {
                 GuidedStepHeader(currentStep: 3)
-                Spacer()
             }
-            .padding(.top, 16)
-            .padding(.bottom, 12)
-            .background(.ultraThinMaterial)
 
             Divider().opacity(0.6)
 
@@ -634,7 +747,7 @@ struct CleanCompleteView: View {
 
                         VStack(spacing: 6) {
                             Text(headline)
-                                .font(.system(size: 16, weight: .medium))
+                                .font(.app(.headline, weight: .medium))
                                 .foregroundColor(.secondary)
 
                             if !freedNothing {
@@ -645,7 +758,7 @@ struct CleanCompleteView: View {
                             }
 
                             Text(footnote)
-                                .font(.system(size: 12.5))
+                                .font(.app(.body))
                                 .foregroundColor(.secondary)
                                 .padding(.top, 2)
                         }
@@ -663,7 +776,7 @@ struct CleanCompleteView: View {
                             issueCard(
                                 icon: "lock.shield.fill",
                                 title: "系统级项目未清理",
-                                detail: "清理系统缓存与诊断日志需要特权助手。在「偏好设置与权限」里安装并允许后再试。",
+                                detail: "清理系统缓存与诊断日志需要特权助手。在「设置与权限」里安装并允许后再试。",
                                 actionTitle: "打开设置",
                                 action: onOpenSettings
                             )
@@ -690,8 +803,8 @@ struct CleanCompleteView: View {
                             Button {
                                 onRescan()
                             } label: {
-                                Text("再次体检")
-                                    .font(.system(size: 13.5, weight: .medium))
+                                Text("重新扫描")
+                                    .font(.app(.callout, weight: .medium))
                                     .frame(width: 120, height: 38)
                             }
                             .buttonStyle(AppleSecondaryButtonStyle())
@@ -700,7 +813,7 @@ struct CleanCompleteView: View {
                                 onDone()
                             } label: {
                                 Text("完成并返回")
-                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .font(.app(.callout, weight: .semibold))
                                     .frame(width: 150, height: 38)
                             }
                             .buttonStyle(ApplePrimaryButtonStyle())
@@ -724,7 +837,7 @@ struct CleanCompleteView: View {
                 ForEach(shown, id: \.self) { path in
                     HStack(spacing: 6) {
                         Text(path)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.app(.caption, design: .monospaced))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -739,7 +852,7 @@ struct CleanCompleteView: View {
                             }
                         } label: {
                             Image(systemName: "magnifyingglass")
-                                .font(.system(size: 10))
+                                .font(.app(.caption2))
                                 .foregroundColor(.secondary)
                                 .frame(width: 18, height: 18)
                                 .contentShape(Rectangle())
@@ -751,7 +864,7 @@ struct CleanCompleteView: View {
                 }
                 if summary.failedPaths.count > shown.count {
                     Text("另有 \(summary.failedPaths.count - shown.count) 个文件未列出")
-                        .font(.system(size: 11))
+                        .font(.app(.caption))
                         .foregroundColor(.secondary)
                 }
             }
@@ -773,15 +886,15 @@ struct CleanCompleteView: View {
     ) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 16))
+                .font(.app(.headline))
                 .foregroundColor(.orange)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.app(.body, weight: .semibold))
                     .foregroundColor(.primary)
                 Text(detail)
-                    .font(.system(size: 11))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -789,7 +902,7 @@ struct CleanCompleteView: View {
             Spacer()
 
             Button(actionTitle, action: action)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.app(.caption, weight: .medium))
                 .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 12, verticalPadding: 6))
         }
         .padding(12)
@@ -807,11 +920,11 @@ struct CleanCompleteView: View {
     private func summaryStatCard(title: String, value: String, tint: Color) -> some View {
         VStack(spacing: 4) {
             Text(value)
-                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .font(.app(.headline, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(tint == .secondary ? .primary : tint)
             Text(title)
-                .font(.system(size: 11))
+                .font(.app(.caption))
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity)

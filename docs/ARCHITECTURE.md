@@ -43,6 +43,7 @@ Apps/PrivilegedHelper ┘          │
                                  └──────▶ Core/XPCKit   (JunkCleanKit, UninstallerKit only)
 ```
 
+- **`Core/DesignKit`**: the SwiftUI type scale (`AppTextStyle`, `Font.app(_:)`) shared by both apps. Labels pick one of its six levels instead of a point size.
 - **`Core/CoreKit`**: shared primitives with no dependencies: `FastDirectoryWalker` (`fts_open` scanning and exact deletion targets), `PathSafetyGuard`, `ByteFormatter`, `FeatureDescriptor`, shared settings, `ResourceBundleLocator`.
 - **`Core/XPCKit`**: `PrivilegedHelperProtocol` and the async `PrivilegedHelperClient`.
 - **`Modules/*Kit`**: feature libraries. Each depends only on Core and never on another module, and each has its own test target in `Tests/`.

@@ -1,11 +1,13 @@
 import AppKit
 import CoreKit
+import DesignKit
 import SwiftUI
 
 /// Reusable Apple macOS HIG design tokens and micro-components.
 enum ApplePalette {
+    /// Follows the accent color chosen in System Settings → Appearance.
     static let primaryGradient = LinearGradient(
-        colors: [Color(red: 0.04, green: 0.52, blue: 1.0), Color(red: 0.22, green: 0.68, blue: 1.0)],
+        colors: [Color.accentColor, Color.accentColor.opacity(0.8)],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
@@ -16,31 +18,25 @@ enum ApplePalette {
         endPoint: .bottomTrailing
     )
 
-    static func gradient(for featureID: String) -> LinearGradient {
-        let colors: [Color]
+    /// The one color of each tool, used by the sidebar, the home grid and the tool's icons.
+    static func tint(for featureID: String) -> Color {
         switch featureID {
-        case "monitor":
-            colors = [Color(red: 0.16, green: 0.80, blue: 0.58), Color(red: 0.07, green: 0.63, blue: 0.48)]
-        case "large_file":
-            colors = [Color(red: 0.20, green: 0.55, blue: 1.0), Color(red: 0.12, green: 0.39, blue: 0.90)]
-        case "uninstaller":
-            colors = [Color(red: 1.0, green: 0.42, blue: 0.35), Color(red: 0.88, green: 0.24, blue: 0.24)]
-        case "startup":
-            colors = [Color(red: 1.0, green: 0.65, blue: 0.18), Color(red: 0.92, green: 0.47, blue: 0.10)]
-        case "space_analyze":
-            colors = [Color(red: 0.36, green: 0.42, blue: 0.96), Color(red: 0.25, green: 0.29, blue: 0.82)]
-        case "duplicate_file":
-            colors = [Color(red: 0.18, green: 0.72, blue: 0.88), Color(red: 0.10, green: 0.54, blue: 0.76)]
-        case "similar_photo":
-            colors = [Color(red: 0.72, green: 0.42, blue: 0.96), Color(red: 0.54, green: 0.26, blue: 0.84)]
-        case "privacy":
-            colors = [Color(red: 0.35, green: 0.76, blue: 0.44), Color(red: 0.20, green: 0.60, blue: 0.32)]
-        case "network_speed":
-            colors = [Color(red: 0.14, green: 0.78, blue: 0.55), Color(red: 0.08, green: 0.62, blue: 0.46)]
-        default:
-            colors = [.blue, .indigo]
+        case "monitor": return .mint
+        case "large_file": return .blue
+        case "duplicate_file": return .cyan
+        case "similar_photo": return .purple
+        case "space_analyze": return .indigo
+        case "uninstaller": return .red
+        case "startup": return .orange
+        case "privacy": return .teal
+        case "network_speed": return .green
+        default: return .accentColor
         }
-        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    static func gradient(for featureID: String) -> LinearGradient {
+        let color = Self.tint(for: featureID)
+        return LinearGradient(colors: [color, color.opacity(0.78)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     static func healthColor(for level: MacHealthLevel) -> Color {
@@ -79,7 +75,7 @@ struct ApplePillBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10, weight: .semibold))
+            .font(.app(.caption2, weight: .semibold))
             .foregroundColor(tint)
             .padding(.horizontal, 7)
             .padding(.vertical, 2.5)
@@ -110,17 +106,17 @@ struct GuidedStepHeader: View {
                             .frame(width: 20, height: 20)
                         if step < currentStep {
                             Image(systemName: "checkmark")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.app(.caption2, weight: .bold))
                                 .foregroundColor(.white)
                         } else {
                             Text("\(step)")
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .font(.app(.caption, weight: .semibold, design: .rounded))
                                 .foregroundColor(step == currentStep ? .white : .secondary)
                         }
                     }
 
                     Text(title)
-                        .font(.system(size: 12, weight: step == currentStep ? .semibold : .regular))
+                        .font(.app(.body, weight: step == currentStep ? .semibold : .regular))
                         .foregroundColor(step <= currentStep ? .primary : .secondary)
                 }
 
@@ -156,7 +152,7 @@ struct ApplePrimaryButtonStyle: ButtonStyle {
         PrimaryButtonBody(
             configuration: configuration,
             gradient: gradient,
-            isDisabled: isDisabled,
+            isDisabledFlag: isDisabled,
             horizontalPadding: horizontalPadding,
             verticalPadding: verticalPadding
         )
@@ -165,10 +161,16 @@ struct ApplePrimaryButtonStyle: ButtonStyle {
     private struct PrimaryButtonBody: View {
         let configuration: Configuration
         let gradient: LinearGradient
-        let isDisabled: Bool
+        let isDisabledFlag: Bool
         let horizontalPadding: CGFloat
         let verticalPadding: CGFloat
+        @Environment(\.isEnabled) private var isEnabled
         @State private var isHovered = false
+
+        /// `.disabled(...)` on the button is enough; `isDisabled` stays for callers that pass it.
+        private var isDisabled: Bool {
+            isDisabledFlag || !isEnabled
+        }
 
         var body: some View {
             configuration.label
@@ -181,7 +183,8 @@ struct ApplePrimaryButtonStyle: ButtonStyle {
                 )
                 .brightness(!isDisabled && isHovered && !configuration.isPressed ? 0.05 : 0)
                 .shadow(
-                    color: isDisabled ? .clear : Color.accentColor.opacity(configuration.isPressed ? 0.15 : (isHovered ? 0.36 : 0.28)),
+                    // Neutral, so it suits the mint and accent gradients alike.
+                    color: isDisabled ? .clear : Color.black.opacity(configuration.isPressed ? 0.10 : (isHovered ? 0.22 : 0.16)),
                     radius: configuration.isPressed ? 4 : (isHovered ? 12 : 10),
                     x: 0,
                     y: configuration.isPressed ? 2 : 5
@@ -213,13 +216,14 @@ struct AppleSecondaryButtonStyle: ButtonStyle {
         let configuration: Configuration
         let horizontalPadding: CGFloat
         let verticalPadding: CGFloat
+        @Environment(\.isEnabled) private var isEnabled
         @State private var isHovered = false
 
         var body: some View {
             configuration.label
                 .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, verticalPadding)
-                .foregroundColor(.primary)
+                .foregroundColor(isEnabled ? .primary : .secondary)
                 .background(
                     Capsule(style: .continuous)
                         .fill(
@@ -235,6 +239,7 @@ struct AppleSecondaryButtonStyle: ButtonStyle {
                             lineWidth: 0.8
                         )
                 )
+                .opacity(isEnabled ? 1 : 0.55)
                 .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
                 .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
                 .animation(.easeOut(duration: 0.12), value: isHovered)
@@ -245,26 +250,25 @@ struct AppleSecondaryButtonStyle: ButtonStyle {
     }
 }
 
-/// Unified top header shared across all MainApp feature modules so traffic lights clearance,
-/// back navigation, typography, and background material stay consistent.
+/// Top bar of every page in the main window: sidebar toggle, back button, title and the
+/// page's own controls on the right. When the sidebar is hidden it leaves room for the
+/// window's traffic-light buttons.
 struct ModuleHeaderView<Trailing: View>: View {
     @Environment(\.isSidebarVisible) private var isSidebarVisible
     @Environment(\.toggleSidebarAction) private var toggleSidebarAction
+    @Environment(\.goBackAction) private var goBackAction
 
     let title: String
     let subtitle: String
-    let onBack: () -> Void
     @ViewBuilder let trailing: () -> Trailing
 
     init(
         title: String,
         subtitle: String,
-        onBack: @escaping () -> Void,
         @ViewBuilder trailing: @escaping () -> Trailing
     ) {
         self.title = title
         self.subtitle = subtitle
-        self.onBack = onBack
         self.trailing = trailing
     }
 
@@ -279,55 +283,52 @@ struct ModuleHeaderView<Trailing: View>: View {
                     toggleSidebar()
                 } label: {
                     Image(systemName: "sidebar.left")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.app(.body, weight: .medium))
                         .frame(width: 26, height: 24)
                 }
                 .buttonStyle(AppleSecondaryButtonStyle())
-                .help(isSidebarVisible ? "收起侧边栏" : "展开侧边栏")
-                .accessibilityLabel(isSidebarVisible ? "收起侧边栏" : "展开侧边栏")
+                .help(isSidebarVisible ? "隐藏边栏 (⌃⌘S)" : "显示边栏 (⌃⌘S)")
+                .accessibilityLabel(isSidebarVisible ? "隐藏边栏" : "显示边栏")
             }
 
-            if !isSidebarVisible {
-                Button {
-                    onBack()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 11.5, weight: .semibold))
-                        Text("返回")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                }
-                .buttonStyle(AppleSecondaryButtonStyle())
-                .accessibilityLabel("返回首页")
+            Button {
+                goBackAction?()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.app(.body, weight: .semibold))
+                    .frame(width: 26, height: 24)
             }
+            .buttonStyle(AppleSecondaryButtonStyle())
+            .disabled(goBackAction == nil)
+            .help("返回上一页 (⌘[)")
+            .accessibilityLabel("返回上一页")
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .font(.app(.headline, weight: .semibold))
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 Text(subtitle)
-                    .font(.system(size: 11))
+                    .font(.app(.caption))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
+            .padding(.leading, 2)
 
             Spacer(minLength: 8)
 
             trailing()
         }
+        .frame(minHeight: 52)
         .padding(.horizontal, 18)
-        .padding(.vertical, 12)
+        .padding(.vertical, 6)
         .background(Color(nsColor: .underPageBackgroundColor).opacity(0.6))
     }
 }
 
 extension ModuleHeaderView where Trailing == EmptyView {
-    init(title: String, subtitle: String, onBack: @escaping () -> Void) {
-        self.init(title: title, subtitle: subtitle, onBack: onBack) {
+    init(title: String, subtitle: String) {
+        self.init(title: title, subtitle: subtitle) {
             EmptyView()
         }
     }
@@ -358,7 +359,7 @@ struct PhotoSelectionBadge: View {
 
     var body: some View {
         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-            .font(.system(size: 16, weight: .semibold))
+            .font(.app(.headline, weight: .semibold))
             .symbolRenderingMode(isSelected ? .palette : .monochrome)
             .foregroundStyle(Color.white, Color.accentColor)
             .shadow(color: .black.opacity(0.45), radius: 2)
@@ -378,18 +379,108 @@ struct ScanCancelledView: View {
                 .font(.system(size: 32))
                 .foregroundColor(.secondary)
             Text("扫描已取消")
-                .font(.system(size: 13.5, weight: .semibold))
+                .font(.app(.callout, weight: .semibold))
             Text(message)
-                .font(.system(size: 12))
+                .font(.app(.body))
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
             Button("重新扫描", action: onRescan)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.app(.body, weight: .medium))
                 .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 16, verticalPadding: 7))
                 .padding(.top, 4)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Shown before a tool's first scan. Opening a tool never starts a scan on its own: scanning
+/// the Desktop, Documents, Downloads or Pictures folders makes macOS ask for access, so the
+/// user should see which folders will be read and why before any prompt appears.
+struct ScanStartView: View {
+    let icon: String
+    let title: String
+    let detail: String
+    /// Folders the scan reads, as shown to the user (for example "下载", "文稿").
+    let folders: [String]
+    var startTitle: String = "开始扫描"
+    let onStart: () -> Void
+    var onChooseFolder: (() -> Void)?
+
+    var body: some View {
+        GeometryReader { geo in
+            ScrollView(.vertical, showsIndicators: false) {
+                content
+                    .padding(28)
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var content: some View {
+        VStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 34, weight: .regular))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(Color.accentColor)
+
+            Text(title)
+                .font(.app(.headline, weight: .semibold))
+
+            Text(detail)
+                .font(.app(.body))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 440)
+
+            if !folders.isEmpty {
+                VStack(spacing: 8) {
+                    Text("将读取这些位置")
+                        .font(.app(.caption, weight: .medium))
+                        .foregroundColor(.secondary)
+                    HStack(spacing: 6) {
+                        ForEach(folders, id: \.self) { folder in
+                            HStack(spacing: 4) {
+                                Image(systemName: "folder")
+                                    .font(.app(.caption2))
+                                Text(folder)
+                                    .font(.app(.caption, weight: .medium))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color.primary.opacity(0.06)))
+                        }
+                    }
+                }
+                .padding(.top, 2)
+            }
+
+            Text("macOS 可能会询问是否允许 MacBreeze 访问这些文件夹；不允许的位置会被跳过。扫描只读取文件信息，不会改动文件，删除前都会先请你确认。")
+                .font(.app(.caption))
+                .foregroundColor(.secondary.opacity(0.9))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 440)
+
+            HStack(spacing: 10) {
+                if let onChooseFolder {
+                    Button("选择其他文件夹…", action: onChooseFolder)
+                        .font(.app(.body, weight: .medium))
+                        .buttonStyle(AppleSecondaryButtonStyle(horizontalPadding: 14, verticalPadding: 7))
+                }
+                Button(action: onStart) {
+                    Text(startTitle)
+                        .font(.app(.body, weight: .semibold))
+                }
+                .buttonStyle(ApplePrimaryButtonStyle(horizontalPadding: 18, verticalPadding: 7))
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding(.top, 6)
+        }
     }
 }
 
@@ -422,24 +513,26 @@ enum StatusBannerKind {
 struct InlineStatusBanner: View {
     let message: String
     var kind: StatusBannerKind = .success
-    var autoDismissSeconds: Double? = 4.5
+    /// Only success and info banners go away on their own; warnings and errors stay until closed.
+    var autoDismissSeconds: Double? = 8
     let onDismiss: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: kind.iconName)
-                .font(.system(size: 13))
+                .font(.app(.callout))
                 .foregroundColor(kind.tint)
             Text(message)
-                .font(.system(size: 12, weight: .medium))
+                .font(.app(.body, weight: .medium))
                 .foregroundColor(.primary)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
             Spacer(minLength: 8)
             Button {
                 onDismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.app(.caption2, weight: .semibold))
                     .foregroundColor(.secondary)
                     .frame(width: 20, height: 20)
                     .contentShape(Rectangle())
@@ -457,6 +550,7 @@ struct InlineStatusBanner: View {
             alignment: .bottom
         )
         .task(id: message) {
+            guard kind == .success || kind == .info else { return }
             guard let delay = autoDismissSeconds, delay > 0 else { return }
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             if !Task.isCancelled {
@@ -636,7 +730,7 @@ struct LivelyScanRadarOrb: View {
                     .rotationEffect(.degrees(spinAngle))
 
                 Image(systemName: "sparkle.magnifyingglass")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.app(.title, weight: .semibold))
                     .foregroundStyle(ApplePalette.primaryGradient)
             } else {
                 Circle()

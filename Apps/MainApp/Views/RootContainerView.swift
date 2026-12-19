@@ -15,31 +15,38 @@ final class ModuleViewModelStore: ObservableObject {
     let networkSpeed = NetworkSpeedTestViewModel()
 }
 
+/// Size limits of the main window: room for the sidebar and a tool page side by side.
+enum MainWindowLayout {
+    static let minWidth: CGFloat = 800
+    static let minHeight: CGFloat = 560
+}
+
+/// The main window: a sidebar that stays on every page, including the overview, and the page
+/// itself on the right. The sidebar can be hidden with ⌃⌘S; a back button and ⌘[ return to
+/// the previous page.
 struct RootContainerView: View {
     @ObservedObject var viewModel: MainViewModel
     @StateObject private var moduleStore = ModuleViewModelStore()
-    @StateObject private var windowAnimator = MainWindowAnimator()
-
-    private var isHome: Bool {
-        if case .home = viewModel.screen { return true }
-        return false
-    }
-
-    private var isCompactHome: Bool {
-        isHome && !viewModel.isExpandedToolbox
-    }
+    @State private var showOnboarding = false
 
     private var showSidebar: Bool {
-        !isHome && viewModel.isSidebarExpanded
+        viewModel.isSidebarExpanded
     }
 
-    private var sidebarToggleClosure: (@MainActor @Sendable () -> Void)? {
-        guard !isHome else { return nil }
+    private var sidebarToggleClosure: @MainActor @Sendable () -> Void {
         let vm = viewModel
         return { @MainActor in
             withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
                 vm.isSidebarExpanded.toggle()
             }
+        }
+    }
+
+    private var goBackClosure: (@MainActor @Sendable () -> Void)? {
+        guard viewModel.canGoBack else { return nil }
+        let vm = viewModel
+        return { @MainActor in
+            vm.goBack()
         }
     }
 
@@ -62,30 +69,27 @@ struct RootContainerView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .environment(\.isSidebarVisible, showSidebar)
                     .environment(\.toggleSidebarAction, sidebarToggleClosure)
+                    .environment(\.goBackAction, goBackClosure)
             }
             .clipped()
         }
-        .background(
-            MainWindowAccessor { window in
-                windowAnimator.attach(window: window, isCompact: isCompactHome)
-            }
-        )
-        .frame(
-            minWidth: windowAnimator.swiftUIMinWidth,
-            maxWidth: windowAnimator.swiftUIMaxWidth,
-            minHeight: HomeLayout.minHeight,
-            maxHeight: .infinity
-        )
+        .frame(minWidth: MainWindowLayout.minWidth, minHeight: MainWindowLayout.minHeight)
         .animation(.easeInOut(duration: 0.22), value: screenKey)
         .animation(.spring(response: 0.28, dampingFraction: 0.88), value: showSidebar)
-        .onChange(of: isCompactHome) { compact in
-            windowAnimator.setCompact(compact, animated: true)
-        }
         .onAppear {
             if let initial = MainAppDelegate.pendingInitialRoute {
                 MainAppDelegate.pendingInitialRoute = nil
                 viewModel.handleDeepLink(route: initial)
+            } else if !OnboardingSheet.isCompleted {
+                // Not when opened from the menu bar for a specific tool: the user came for that tool.
+                showOnboarding = true
             }
+        }
+        .sheet(isPresented: $showOnboarding, onDismiss: { OnboardingSheet.markCompleted() }) {
+            OnboardingSheet(viewModel: viewModel, onFinish: {
+                OnboardingSheet.markCompleted()
+                showOnboarding = false
+            })
         }
         .onReceive(NotificationCenter.default.publisher(for: MainAppDelegate.deepLinkNotification)) { note in
             if let route = note.object as? String, !route.isEmpty {
@@ -102,7 +106,7 @@ struct RootContainerView: View {
     private var detailContent: some View {
         switch viewModel.screen {
         case .home:
-            HomeView(viewModel: viewModel, windowAnimator: windowAnimator)
+            HomeView(viewModel: viewModel)
                 .transition(.opacity)
         case .scanning, .results:
             ScanResultView(viewModel: viewModel)
@@ -116,31 +120,31 @@ struct RootContainerView: View {
             )
             .transition(.opacity)
         case .uninstaller:
-            UninstallerView(viewModel: moduleStore.uninstaller, onBack: { viewModel.returnHomeKeepingSession() })
+            UninstallerView(viewModel: moduleStore.uninstaller)
                 .transition(.opacity)
         case .spaceAnalyzer:
-            SpaceAnalyzerView(viewModel: moduleStore.spaceAnalyzer, onBack: { viewModel.returnHomeKeepingSession() })
+            SpaceAnalyzerView(viewModel: moduleStore.spaceAnalyzer)
                 .transition(.opacity)
         case .largeFiles:
-            LargeFileCleanerView(viewModel: moduleStore.largeFiles, onBack: { viewModel.returnHomeKeepingSession() })
+            LargeFileCleanerView(viewModel: moduleStore.largeFiles)
                 .transition(.opacity)
         case .startupManager:
-            StartupManagerView(viewModel: moduleStore.startupManager, onBack: { viewModel.returnHomeKeepingSession() })
+            StartupManagerView(viewModel: moduleStore.startupManager)
                 .transition(.opacity)
         case .duplicateFiles:
-            DuplicateFileView(viewModel: moduleStore.duplicateFiles, onBack: { viewModel.returnHomeKeepingSession() })
+            DuplicateFileView(viewModel: moduleStore.duplicateFiles)
                 .transition(.opacity)
         case .similarPhotos:
-            SimilarPhotoView(viewModel: moduleStore.similarPhotos, onBack: { viewModel.returnHomeKeepingSession() })
+            SimilarPhotoView(viewModel: moduleStore.similarPhotos)
                 .transition(.opacity)
         case .privacyGuard:
-            PrivacyGuardView(viewModel: moduleStore.privacyGuard, onBack: { viewModel.returnHomeKeepingSession() })
+            PrivacyGuardView(viewModel: moduleStore.privacyGuard)
                 .transition(.opacity)
         case .networkSpeed:
-            NetworkSpeedTestView(viewModel: moduleStore.networkSpeed, onBack: { viewModel.returnHomeKeepingSession() })
+            NetworkSpeedTestView(viewModel: moduleStore.networkSpeed)
                 .transition(.opacity)
         case .settings:
-            SettingsView(mainViewModel: viewModel, onBack: { viewModel.returnHomeKeepingSession() })
+            SettingsView(mainViewModel: viewModel)
                 .transition(.opacity)
         }
     }
