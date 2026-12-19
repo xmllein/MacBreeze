@@ -575,7 +575,11 @@ final class DownsampledAppIconCache {
             return existing
         }
         let downsampled: NSImage = autoreleasepool {
-            let raw = NSWorkspace.shared.icon(forFile: path)
+            // Read the icon the bundle ships first. `NSWorkspace.icon(forFile:)` hands back an
+            // IconServices image that can still be the generic app placeholder the first time
+            // it is drawn; snapshotting that into the cache below would keep the placeholder
+            // for good, which is why every app showed the default icon.
+            let raw = Self.bundleIcon(atPath: path) ?? NSWorkspace.shared.icon(forFile: path)
             return Self.downsample(raw, pointSize: pointSize, scale: 2)
         }
         if cache.count >= maxEntries {
@@ -587,6 +591,42 @@ final class DownsampledAppIconCache {
 
     func clear() {
         cache.removeAll(keepingCapacity: false)
+    }
+
+    /// The icon an `.app` bundle declares in its Info.plist: the `.icns` file named by
+    /// `CFBundleIconFile`, else the asset-catalog image named by `CFBundleIconName`.
+    /// Returns nil for anything else (a plain file, an iOS app wrapper), so the caller can
+    /// fall back to NSWorkspace.
+    static func bundleIcon(atPath path: String) -> NSImage? {
+        guard path.hasSuffix(".app") else { return nil }
+        let infoPlistPath = (path as NSString).appendingPathComponent("Contents/Info.plist")
+        guard let data = FileManager.default.contents(atPath: infoPlistPath),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any]
+        else {
+            return nil
+        }
+
+        let resources = (path as NSString).appendingPathComponent("Contents/Resources")
+        if let iconFile = (plist["CFBundleIconFile"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !iconFile.isEmpty
+        {
+            let fileName = (iconFile as NSString).pathExtension.isEmpty ? iconFile + ".icns" : iconFile
+            let iconPath = (resources as NSString).appendingPathComponent(fileName)
+            if let image = NSImage(contentsOfFile: iconPath), image.isValid, !image.representations.isEmpty {
+                return image
+            }
+        }
+
+        if let iconName = (plist["CFBundleIconName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !iconName.isEmpty,
+           let bundle = Bundle(path: path),
+           let image = bundle.image(forResource: iconName),
+           image.isValid
+        {
+            return image
+        }
+
+        return nil
     }
 
     private static func downsample(_ image: NSImage, pointSize: CGFloat, scale: CGFloat) -> NSImage {

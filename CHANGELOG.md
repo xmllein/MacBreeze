@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The home sheet is only for the menu bar monitor.** It used to fall back to a generic Smart Scan description and a *coming soon* badge.
 - **The Smart Scan summary tells what happened.** It no longer says space was freed when nothing was deleted. System-level items skipped because the privileged helper is not ready point to *Settings & Permissions*, and files that could not be deleted are listed with a Finder link instead of being blamed on Full Disk Access.
 
+### Fixed
+- **The Uninstaller shows each app's own icon.** The app list, the details header and the app's own row used to show the generic app icon; the icon is now read from the app's bundle, with the system icon as a fallback.
+
 ## [0.1.0] - 2026-12-18
 
 ### Added
