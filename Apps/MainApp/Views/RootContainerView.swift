@@ -13,6 +13,7 @@ final class ModuleViewModelStore: ObservableObject {
     let similarPhotos = SimilarPhotoViewModel()
     let privacyGuard = PrivacyGuardViewModel()
     let networkSpeed = NetworkSpeedTestViewModel()
+    let hardware = HardwareInfoViewModel()
 }
 
 /// Size limits of the main window: room for the sidebar and a tool page side by side.
@@ -143,6 +144,12 @@ struct RootContainerView: View {
         case .networkSpeed:
             NetworkSpeedTestView(viewModel: moduleStore.networkSpeed)
                 .transition(.opacity)
+        case .hardware:
+            HardwareInfoView(
+                viewModel: moduleStore.hardware,
+                onOpenFeature: { _ = viewModel.openFeature(id: $0) }
+            )
+            .transition(.opacity)
         case .settings:
             SettingsView(mainViewModel: viewModel)
                 .transition(.opacity)
@@ -164,6 +171,7 @@ struct RootContainerView: View {
         case .privacyGuard: return 10
         case .networkSpeed: return 11
         case .settings: return 12
+        case .hardware: return 13
         }
     }
 }

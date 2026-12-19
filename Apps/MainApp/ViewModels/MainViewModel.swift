@@ -17,6 +17,7 @@ enum AppScreen {
     case similarPhotos
     case privacyGuard
     case networkSpeed
+    case hardware
     case settings
 }
 
@@ -111,6 +112,7 @@ final class MainViewModel: ObservableObject {
         FeatureDescriptor(id: "startup", iconName: "power.circle", title: String(localized: "开机启动项"), subtitle: String(localized: "关掉不需要的后台自启项"), stage: .ready),
         FeatureDescriptor(id: "space_analyze", iconName: "internaldrive", title: String(localized: "磁盘空间分析"), subtitle: String(localized: "看看空间都用在了哪里"), stage: .ready),
         FeatureDescriptor(id: "network_speed", iconName: "speedometer", title: String(localized: "网络测速"), subtitle: String(localized: "测试下载、上传速度和延迟"), stage: .ready),
+        FeatureDescriptor(id: "hardware", iconName: "laptopcomputer", title: String(localized: "硬件信息"), subtitle: String(localized: "型号、芯片、内存和电池健康"), stage: .ready),
     ]
 
     private enum LayoutKey {
@@ -382,6 +384,7 @@ final class MainViewModel: ObservableObject {
         case .similarPhotos: return "similar_photo"
         case .privacyGuard: return "privacy"
         case .networkSpeed: return "network_speed"
+        case .hardware: return "hardware"
         case .settings: return "settings"
         }
     }
@@ -452,6 +455,9 @@ final class MainViewModel: ObservableObject {
             return true
         case "network_speed":
             screen = .networkSpeed
+            return true
+        case "hardware":
+            screen = .hardware
             return true
         case "settings":
             screen = .settings

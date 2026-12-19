@@ -65,6 +65,7 @@ let package = Package(
                 .linkedFramework("IOKit"),
                 .linkedFramework("CoreFoundation"),
                 .linkedFramework("AppKit"),
+                .linkedFramework("Metal"),
             ]
         ),
         .target(

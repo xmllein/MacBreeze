@@ -195,11 +195,11 @@ struct SettingsView: View {
                     if menuBarSettings.showCPU {
                         VStack(spacing: 0) {
                             Text(previewSampler.cpuText)
-                                .font(.app(.caption2, weight: .semibold, design: .rounded))
+                                .font(.system(size: menuBarSettings.valuePointSize, weight: .medium))
                                 .monospacedDigit()
                             if !menuBarSettings.compactMode {
                                 Text("CPU")
-                                    .font(.system(size: 7, weight: .medium))
+                                    .font(.system(size: MenuBarDisplaySettings.captionPointSize))
                                     .foregroundColor(.secondary)
                             }
                         }
@@ -210,11 +210,11 @@ struct SettingsView: View {
                     if menuBarSettings.showMemory {
                         VStack(spacing: 0) {
                             Text(previewSampler.memoryText)
-                                .font(.app(.caption2, weight: .semibold, design: .rounded))
+                                .font(.system(size: menuBarSettings.valuePointSize, weight: .medium))
                                 .monospacedDigit()
                             if !menuBarSettings.compactMode {
                                 Text("MEM")
-                                    .font(.system(size: 7, weight: .medium))
+                                    .font(.system(size: MenuBarDisplaySettings.captionPointSize))
                                     .foregroundColor(.secondary)
                             }
                         }
@@ -227,7 +227,7 @@ struct SettingsView: View {
                             Text(previewSampler.uploadText)
                             Text(previewSampler.downloadText)
                         }
-                        .font(.system(size: 8, weight: .medium, design: .rounded))
+                        .font(.system(size: menuBarSettings.speedPointSize))
                         .monospacedDigit()
                     }
                 }

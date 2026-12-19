@@ -25,9 +25,9 @@ public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
     /// Computes the exact fixed width required in the macOS menu bar (prevents horizontal jitter
     /// and lets notch MacBook users reclaim space by hiding unused columns or enabling compact mode).
     public var estimatedStatusItemWidth: CGFloat {
-        let metricWidth: CGFloat = compactMode ? 28 : 35
-        let speedWidth: CGFloat = compactMode ? 54 : 62
-        let dividerGap: CGFloat = 5
+        let metricWidth = metricColumnWidth
+        let speedWidth = speedColumnWidth
+        let dividerGap = Self.dividerGap
 
         var columns: [CGFloat] = []
         if showCPU { columns.append(metricWidth) }
@@ -42,6 +42,26 @@ public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
         let totalDividers = CGFloat(max(0, columns.count - 1)) * dividerGap
         return totalColumns + totalDividers + 4
     }
+
+    // MARK: - Type and column sizes
+    //
+    // One place for the menu bar readout's sizes, so the status item and the preview in
+    // Settings look the same. Larger, lighter figures read better in the menu bar than small
+    // semibold ones.
+
+    /// CPU and memory percentages.
+    public var valuePointSize: CGFloat { compactMode ? 11 : 12 }
+    /// The small "CPU" and "MEM" captions under the percentages (hidden in compact mode).
+    public static let captionPointSize: CGFloat = 8
+    /// Upload and download speeds, stacked.
+    public var speedPointSize: CGFloat { compactMode ? 9 : 10 }
+
+    /// Width of the CPU or memory column; fits "100%".
+    public var metricColumnWidth: CGFloat { compactMode ? 31 : 38 }
+    /// Width of the network column; fits "↑ 999 K/s".
+    public var speedColumnWidth: CGFloat { compactMode ? 60 : 68 }
+    /// Space taken by a divider between two columns.
+    public static let dividerGap: CGFloat = 5
 
     public static let changedNotification = Notification.Name("com.macbreeze.menuBarSettingsChanged")
     private static let suiteName = "com.macbreeze.shared"
