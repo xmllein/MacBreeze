@@ -233,14 +233,14 @@ struct MacBreezeApp: App {
     @StateObject private var viewModel = MainViewModel()
 
     private static let toolShortcuts: [(id: String, title: String)] = [
-        ("large_file", "大文件清理"),
-        ("duplicate_file", "重复文件清理"),
-        ("similar_photo", "相似照片清理"),
-        ("space_analyze", "磁盘空间分析"),
-        ("uninstaller", "应用卸载"),
-        ("startup", "开机启动项"),
-        ("privacy", "隐私设备守护"),
-        ("network_speed", "网络测速"),
+        ("large_file", String(localized: "大文件清理")),
+        ("duplicate_file", String(localized: "重复文件清理")),
+        ("similar_photo", String(localized: "相似照片清理")),
+        ("space_analyze", String(localized: "磁盘空间分析")),
+        ("uninstaller", String(localized: "应用卸载")),
+        ("startup", String(localized: "开机启动项")),
+        ("privacy", String(localized: "隐私设备守护")),
+        ("network_speed", String(localized: "网络测速")),
     ]
 
     var body: some Scene {

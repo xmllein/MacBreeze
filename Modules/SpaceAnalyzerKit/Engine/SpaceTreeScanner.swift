@@ -90,7 +90,7 @@ public struct SpaceTreeScanner: Sendable {
             throw NSError(
                 domain: "SpaceTreeScanner",
                 code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "安全拦截：禁止删除系统或受保护的根目录"]
+                userInfo: [NSLocalizedDescriptionKey: String(localized: "安全拦截：禁止删除系统或受保护的根目录")]
             )
         }
         var resultingURL: NSURL?

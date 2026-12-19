@@ -8,9 +8,9 @@ public enum JunkCategory: String, Codable, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .system: return "系统垃圾"
-        case .application: return "应用垃圾"
-        case .browser: return "上网垃圾"
+        case .system: return String(localized: "系统垃圾")
+        case .application: return String(localized: "应用垃圾")
+        case .browser: return String(localized: "上网垃圾")
         }
     }
 }
@@ -21,8 +21,8 @@ public enum RiskLevel: String, Codable, Sendable {
 
     public var badgeText: String {
         switch self {
-        case .recommended: return "建议清理"
-        case .cautious: return "谨慎清理"
+        case .recommended: return String(localized: "建议清理")
+        case .cautious: return String(localized: "谨慎清理")
         }
     }
 
@@ -62,6 +62,17 @@ public struct CleanerRule: Codable, Identifiable, Sendable {
         self.paths = paths
         self.excludeSubpaths = excludeSubpaths
         self.onlyExtensions = onlyExtensions
+    }
+
+    /// `name` in the user's language. Built-in rules are translated in the app's `Rules.strings`,
+    /// keyed by their Chinese text; rules a user adds are shown as written.
+    public var displayName: String {
+        Bundle.main.localizedString(forKey: name, value: name, table: "Rules")
+    }
+
+    /// `description` in the user's language, looked up the same way as `displayName`.
+    public var displayDescription: String {
+        Bundle.main.localizedString(forKey: description, value: description, table: "Rules")
     }
 }
 

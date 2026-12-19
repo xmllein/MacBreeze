@@ -18,12 +18,12 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             ModuleHeaderView(
-                title: "设置与权限",
-                subtitle: "菜单栏显示内容、系统权限和特权助手"
+                title: String(localized: "设置与权限"),
+                subtitle: String(localized: "菜单栏显示内容、系统权限和特权助手")
             ) {
                 Button {
                     refreshSystemStates()
-                    statusBanner = "已刷新系统权限与状态栏运行状态"
+                    statusBanner = String(localized: "已刷新系统权限与状态栏运行状态")
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.clockwise")
@@ -91,7 +91,7 @@ struct SettingsView: View {
                 }
                 Spacer()
                 ApplePillBadge(
-                    text: "约占 \(Int(menuBarSettings.estimatedStatusItemWidth)) pt",
+                    text: String(localized: "约占 \(Int(menuBarSettings.estimatedStatusItemWidth)) pt"),
                     tint: menuBarSettings.estimatedStatusItemWidth <= 96 ? .green : .blue
                 )
             }
@@ -113,40 +113,40 @@ struct SettingsView: View {
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 10) {
                 settingToggleRow(
-                    title: "显示 CPU 负载",
-                    subtitle: "实时处理器占用百分比",
+                    title: String(localized: "显示 CPU 负载"),
+                    subtitle: String(localized: "实时处理器占用百分比"),
                     isOn: Binding(
                         get: { menuBarSettings.showCPU },
                         set: { menuBarSettings.showCPU = $0; saveMenuBarSettings() }
                     )
                 )
                 settingToggleRow(
-                    title: "显示内存占用",
-                    subtitle: "压力过高自动标橙提醒",
+                    title: String(localized: "显示内存占用"),
+                    subtitle: String(localized: "压力过高自动标橙提醒"),
                     isOn: Binding(
                         get: { menuBarSettings.showMemory },
                         set: { menuBarSettings.showMemory = $0; saveMenuBarSettings() }
                     )
                 )
                 settingToggleRow(
-                    title: "显示实时网速",
-                    subtitle: "上传与下载上下双行速率",
+                    title: String(localized: "显示实时网速"),
+                    subtitle: String(localized: "上传与下载上下双行速率"),
                     isOn: Binding(
                         get: { menuBarSettings.showNetworkSpeed },
                         set: { menuBarSettings.showNetworkSpeed = $0; saveMenuBarSettings() }
                     )
                 )
                 settingToggleRow(
-                    title: "刘海屏紧凑模式",
-                    subtitle: "隐藏文字标签，缩小列宽",
+                    title: String(localized: "刘海屏紧凑模式"),
+                    subtitle: String(localized: "隐藏文字标签，缩小列宽"),
                     isOn: Binding(
                         get: { menuBarSettings.compactMode },
                         set: { menuBarSettings.compactMode = $0; saveMenuBarSettings() }
                     )
                 )
                 settingToggleRow(
-                    title: "隐私调用红点指示",
-                    subtitle: "摄像头/麦克风被调用时右上角亮红点",
+                    title: String(localized: "隐私调用红点指示"),
+                    subtitle: String(localized: "摄像头/麦克风被调用时右上角亮红点"),
                     isOn: Binding(
                         get: { menuBarSettings.showPrivacyIndicator },
                         set: { menuBarSettings.showPrivacyIndicator = $0; saveMenuBarSettings() }
@@ -284,7 +284,7 @@ struct SettingsView: View {
                         Text("完全磁盘访问权限")
                             .font(.app(.body, weight: .semibold))
                         ApplePillBadge(
-                            text: hasFullDiskAccess ? "已授权" : "未授权",
+                            text: hasFullDiskAccess ? String(localized: "已授权") : String(localized: "未授权"),
                             tint: hasFullDiskAccess ? .green : .orange
                         )
                     }
@@ -360,26 +360,26 @@ struct SettingsView: View {
 
     private var helperBadgeText: String {
         switch helperManager.state {
-        case .enabled: return "已启用"
-        case .requiresApproval: return "等待批准"
-        case .notRegistered: return "未安装"
-        case .notBundled: return "不可用"
-        case .failed: return "安装失败"
+        case .enabled: return String(localized: "已启用")
+        case .requiresApproval: return String(localized: "等待批准")
+        case .notRegistered: return String(localized: "未安装")
+        case .notBundled: return String(localized: "不可用")
+        case .failed: return String(localized: "安装失败")
         }
     }
 
     private var helperDetailText: String {
         switch helperManager.state {
         case .enabled:
-            return "系统缓存、诊断日志与深度内存释放可用。助手只接受 MacBreeze 自身签名的连接，并拒绝经过符号链接的路径。"
+            return String(localized: "系统缓存、诊断日志与深度内存释放可用。助手只接受 MacBreeze 自身签名的连接，并拒绝经过符号链接的路径。")
         case .requiresApproval:
-            return "已提交安装，请在「系统设置 → 通用 → 登录项」的「允许在后台」中打开 MacBreeze，然后回到此页。"
+            return String(localized: "已提交安装，请在「系统设置 → 通用 → 登录项」的「允许在后台」中打开 MacBreeze，然后回到此页。")
         case .notRegistered:
-            return "可选。安装后才能清理 /Library/Caches、/Library/Logs/DiagnosticReports 与 /var/db/diagnostics，并深度释放内存。"
+            return String(localized: "可选。安装后才能清理 /Library/Caches、/Library/Logs/DiagnosticReports 与 /var/db/diagnostics，并深度释放内存。")
         case .notBundled:
-            return "当前不是从打包的 MacBreeze.app 运行（例如 swift run），无法注册特权助手。"
+            return String(localized: "当前不是从打包的 MacBreeze.app 运行（例如 swift run），无法注册特权助手。")
         case .failed(let message):
-            return "注册失败：\(message)"
+            return String(localized: "注册失败：\(message)")
         }
     }
 
@@ -442,10 +442,10 @@ struct SettingsView: View {
         // The switches live on the Privacy Guard page (and as quick toggles in the menu bar);
         // this card only summarizes them and links there, so there is one place to change them.
         let enabled = [
-            privacySettings.cameraGuardEnabled ? "摄像头" : nil,
-            privacySettings.microphoneGuardEnabled ? "麦克风" : nil,
-            privacySettings.screenGuardEnabled ? "屏幕录制" : nil,
-            privacySettings.highLoadAlertEnabled ? "高负载" : nil,
+            privacySettings.cameraGuardEnabled ? String(localized: "摄像头") : nil,
+            privacySettings.microphoneGuardEnabled ? String(localized: "麦克风") : nil,
+            privacySettings.screenGuardEnabled ? String(localized: "屏幕录制") : nil,
+            privacySettings.highLoadAlertEnabled ? String(localized: "高负载") : nil,
         ].compactMap { $0 }
 
         return HStack(spacing: 12) {
@@ -458,7 +458,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("隐私与高负载提醒")
                     .font(.app(.callout, weight: .semibold))
-                Text(enabled.isEmpty ? "所有提醒都已关闭" : "已开启：\(enabled.joined(separator: "、"))")
+                Text(enabled.isEmpty ? "所有提醒都已关闭" : "已开启：\(enabled.joined(separator: String(localized: "、")))")
                     .font(.app(.caption))
                     .foregroundColor(.secondary)
             }
@@ -477,7 +477,7 @@ struct SettingsView: View {
 
     /// Marketing version from Info.plist; "开发版" when running outside a packaged app.
     private static var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "开发版"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? String(localized: "开发版")
     }
 
     private var aboutArchitectureCard: some View {

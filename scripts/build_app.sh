@@ -23,6 +23,7 @@ set -euo pipefail
 #   MacBreeze.app/Contents/Library/LaunchServices/com.macbreeze.helper       PrivilegedHelper
 #   MacBreeze.app/Contents/Library/LaunchDaemons/com.macbreeze.helper.plist  launchd plist for SMAppService
 #   MacBreeze.app/Contents/Resources/*.bundle                                SwiftPM resources (rules, icon)
+#   MacBreeze.app/Contents/Resources/*.lproj                                 interface strings (also in the agent app)
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="MacBreeze"
@@ -109,13 +110,30 @@ for plist in "$APP_BUNDLE/Contents/Info.plist" "$AGENT_BUNDLE/Contents/Info.plis
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "$plist"
 done
 
-# SwiftPM resource bundles (JunkCleanKit rules, MainApp icon). Both processes load the rules.
+# SwiftPM resource bundles (JunkCleanKit rules, MainApp icon, DesignKit strings). Both processes load the rules.
 shopt -s nullglob
 for bundle in "$BIN_DIR"/*.bundle "$BIN_DIR"/*.resources; do
   cp -R "$bundle" "$APP_BUNDLE/Contents/Resources/"
   cp -R "$bundle" "$AGENT_BUNDLE/Contents/Resources/"
 done
 shopt -u nullglob
+
+# Interface strings. SwiftUI's Text("…") and String(localized:) look in Bundle.main, so the
+# .lproj folders from the DesignKit resource bundle go straight into each app's Contents/Resources.
+# This also tells macOS which languages the apps support, for the system menus and dialogs.
+STRINGS_BUNDLE="$BIN_DIR/MacBreeze_DesignKit.bundle"
+LPROJ_DIRS=()
+if [ -d "$STRINGS_BUNDLE" ]; then
+  while IFS= read -r dir; do LPROJ_DIRS+=("$dir"); done < <(find "$STRINGS_BUNDLE" -maxdepth 3 -type d -name '*.lproj')
+fi
+if [ "${#LPROJ_DIRS[@]}" -eq 0 ]; then
+  echo "No .lproj folders found in $STRINGS_BUNDLE; the app would show untranslated strings." >&2
+  exit 1
+fi
+for dir in "${LPROJ_DIRS[@]}"; do
+  cp -R "$dir" "$APP_BUNDLE/Contents/Resources/"
+  cp -R "$dir" "$AGENT_BUNDLE/Contents/Resources/"
+done
 
 if [ -f "$ICON_SRC" ] && command -v iconutil >/dev/null 2>&1; then
   echo "==> Generating AppIcon.icns..."

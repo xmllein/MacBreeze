@@ -18,19 +18,19 @@ public enum LeftoverKind: String, Sendable, CaseIterable, Hashable {
 
     public var displayName: String {
         switch self {
-        case .applicationSupport: return "应用支持数据"
-        case .caches: return "应用缓存"
-        case .preferences: return "偏好设置"
-        case .containers: return "沙盒容器"
-        case .groupContainers: return "共享容器"
-        case .savedState: return "窗口状态"
-        case .logs: return "运行日志"
-        case .launchAgents: return "后台启动代理"
-        case .httpStorages: return "网络存储"
-        case .webKit: return "WebKit 缓存"
+        case .applicationSupport: return String(localized: "应用支持数据")
+        case .caches: return String(localized: "应用缓存")
+        case .preferences: return String(localized: "偏好设置")
+        case .containers: return String(localized: "沙盒容器")
+        case .groupContainers: return String(localized: "共享容器")
+        case .savedState: return String(localized: "窗口状态")
+        case .logs: return String(localized: "运行日志")
+        case .launchAgents: return String(localized: "后台启动代理")
+        case .httpStorages: return String(localized: "网络存储")
+        case .webKit: return String(localized: "WebKit 缓存")
         case .cookies: return "Cookies"
-        case .applicationScripts: return "应用脚本"
-        case .other: return "其他残留"
+        case .applicationScripts: return String(localized: "应用脚本")
+        case .other: return String(localized: "其他残留")
         }
     }
 

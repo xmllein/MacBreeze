@@ -46,7 +46,7 @@ struct RuleItemsSheet: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(result.rule.name)
+                Text(result.rule.displayName)
                     .font(.app(.headline, weight: .semibold))
                 ApplePillBadge(
                     text: result.rule.riskLevel.badgeText,

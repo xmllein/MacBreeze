@@ -3,6 +3,9 @@ import PackageDescription
 
 let package = Package(
     name: "MacBreeze",
+    // The interface strings in the code are Simplified Chinese; other languages are
+    // translated in Core/DesignKit/Resources/<language>.lproj.
+    defaultLocalization: "zh-Hans",
     platforms: [
         .macOS(.v13)
     ],
@@ -38,6 +41,12 @@ let package = Package(
         .target(
             name: "DesignKit",
             path: "Core/DesignKit",
+            // Localizable.strings / .stringsdict / Rules.strings for every process and module.
+            // scripts/build_app.sh copies the .lproj folders into both apps' Contents/Resources,
+            // where Text("…") and String(localized:) look them up in Bundle.main.
+            resources: [
+                .process("Resources")
+            ],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .target(

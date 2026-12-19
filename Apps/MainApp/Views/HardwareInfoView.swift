@@ -21,7 +21,7 @@ final class HardwareInfoViewModel: ObservableObject {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(HardwareInfoText.summary(of: profile), forType: .string)
-        bannerMessage = "已拷贝硬件信息"
+        bannerMessage = String(localized: "已拷贝硬件信息")
     }
 }
 
@@ -29,9 +29,9 @@ final class HardwareInfoViewModel: ObservableObject {
 enum HardwareInfoText {
     static func cores(_ processor: HardwareProfile.Processor) -> String {
         if let performance = processor.performanceCores, let efficiency = processor.efficiencyCores {
-            return "\(processor.totalCores) 核（\(performance) 性能核 + \(efficiency) 能效核）"
+            return String(localized: "\(processor.totalCores) 核（\(performance) 性能核 + \(efficiency) 能效核）")
         }
-        return "\(processor.totalCores) 核 · \(processor.threads) 线程"
+        return String(localized: "\(processor.totalCores) 核 · \(processor.threads) 线程")
     }
 
     static func resolution(_ display: HardwareProfile.Display) -> String {
@@ -41,32 +41,43 @@ enum HardwareInfoText {
     static func batteryCondition(_ battery: HardwareProfile.Battery) -> (text: String, isGood: Bool)? {
         guard let health = battery.healthPercent else { return nil }
         // macOS itself recommends service once capacity drops below about 80%.
-        return health >= 80 ? ("正常", true) : ("建议检查", false)
+        return health >= 80 ? (String(localized: "正常"), true) : (String(localized: "建议检查"), false)
     }
 
     static func powerState(_ battery: HardwareProfile.Battery) -> String {
-        if battery.isCharging { return "正在充电" }
-        return battery.isOnACPower ? "已接电源" : "使用电池"
+        if battery.isCharging { return String(localized: "正在充电") }
+        return battery.isOnACPower ? String(localized: "已接电源") : String(localized: "使用电池")
     }
 
     static func summary(of profile: HardwareProfile) -> String {
         var lines: [String] = []
-        lines.append("\(profile.modelName)（\(profile.modelIdentifier)）")
-        lines.append("系统：\(profile.systemVersion)\(profile.systemBuild.isEmpty ? "" : "（\(profile.systemBuild)）")")
-        lines.append("处理器：\(profile.processor.name)，\(cores(profile.processor))")
-        for gpu in profile.graphics {
-            lines.append("图形：\(gpu.name)\(gpu.coreCount.map { "，\($0) 核" } ?? "")")
+        lines.append(String(localized: "\(profile.modelName)（\(profile.modelIdentifier)）"))
+        if profile.systemBuild.isEmpty {
+            lines.append(String(localized: "系统：\(profile.systemVersion)"))
+        } else {
+            lines.append(String(localized: "系统：\(profile.systemVersion)（\(profile.systemBuild)）"))
         }
-        lines.append("内存：\(ByteFormatter.formatMemoryBytes(profile.memoryBytes))")
-        lines.append("启动磁盘：\(profile.disk.volumeName)，共 \(ByteFormatter.formatBytes(profile.disk.totalBytes))，可用 \(ByteFormatter.formatBytes(profile.disk.availableBytes))")
+        lines.append(String(localized: "处理器：\(profile.processor.name)，\(cores(profile.processor))"))
+        for gpu in profile.graphics {
+            if let gpuCores = gpu.coreCount {
+                lines.append(String(localized: "图形：\(gpu.name)，\(gpuCores) 核"))
+            } else {
+                lines.append(String(localized: "图形：\(gpu.name)"))
+            }
+        }
+        lines.append(String(localized: "内存：\(ByteFormatter.formatMemoryBytes(profile.memoryBytes))"))
+        let total = ByteFormatter.formatBytes(profile.disk.totalBytes)
+        let available = ByteFormatter.formatBytes(profile.disk.availableBytes)
+        lines.append(String(localized: "启动磁盘：\(profile.disk.volumeName)，共 \(total)，可用 \(available)"))
         for display in profile.displays {
-            lines.append("显示器：\(display.name)，\(resolution(display))")
+            lines.append(String(localized: "显示器：\(display.name)，\(resolution(display))"))
         }
         if let battery = profile.battery {
             var parts: [String] = []
-            if let cycles = battery.cycleCount { parts.append("循环 \(cycles) 次") }
-            if let health = battery.healthPercent { parts.append("最大容量 \(health)%") }
-            lines.append("电池：" + (parts.isEmpty ? "无法读取" : parts.joined(separator: "，")))
+            if let cycles = battery.cycleCount { parts.append(String(localized: "循环 \(cycles) 次")) }
+            if let health = battery.healthPercent { parts.append(String(localized: "最大容量 \(health)%")) }
+            let detail = parts.isEmpty ? String(localized: "无法读取") : parts.joined(separator: String(localized: "、"))
+            lines.append(String(localized: "电池：\(detail)"))
         }
         return lines.joined(separator: "\n")
     }
@@ -83,8 +94,8 @@ struct HardwareInfoView: View {
     var body: some View {
         VStack(spacing: 0) {
             ModuleHeaderView(
-                title: "硬件信息",
-                subtitle: "这台 Mac 的型号、芯片、内存、磁盘和电池"
+                title: String(localized: "硬件信息"),
+                subtitle: String(localized: "这台 Mac 的型号、芯片、内存、磁盘和电池")
             ) {
                 Button {
                     viewModel.copySummary()
@@ -187,28 +198,28 @@ struct HardwareInfoView: View {
     // MARK: - Cards
 
     private func processorCard(_ processor: HardwareProfile.Processor) -> some View {
-        infoCard(title: "处理器", icon: "cpu") {
+        infoCard(title: String(localized: "处理器"), icon: "cpu") {
             infoRow("型号", processor.name)
             infoRow("核心", HardwareInfoText.cores(processor))
         }
     }
 
     private func graphicsCard(_ graphics: [HardwareProfile.Graphics]) -> some View {
-        infoCard(title: "图形", icon: "cube.transparent") {
+        infoCard(title: String(localized: "图形"), icon: "cube.transparent") {
             if graphics.isEmpty {
-                infoRow("型号", "无法读取")
+                infoRow("型号", String(localized: "无法读取"))
             }
             ForEach(Array(graphics.enumerated()), id: \.offset) { _, gpu in
                 infoRow("型号", gpu.name)
                 if let cores = gpu.coreCount {
-                    infoRow("核心", "\(cores) 核")
+                    infoRow("核心", String(localized: "\(cores) 核"))
                 }
             }
         }
     }
 
     private func memoryCard(_ bytes: UInt64) -> some View {
-        infoCard(title: "内存", icon: "memorychip") {
+        infoCard(title: String(localized: "内存"), icon: "memorychip") {
             infoRow("容量", ByteFormatter.formatMemoryBytes(bytes))
         }
     }
@@ -216,9 +227,11 @@ struct HardwareInfoView: View {
     private func diskCard(_ disk: HardwareProfile.Disk) -> some View {
         let used = disk.totalBytes > disk.availableBytes ? disk.totalBytes - disk.availableBytes : 0
         let ratio = disk.totalBytes > 0 ? Double(used) / Double(disk.totalBytes) : 0
-        return infoCard(title: "启动磁盘", icon: "internaldrive") {
+        return infoCard(title: String(localized: "启动磁盘"), icon: "internaldrive") {
             infoRow("名称", disk.volumeName)
-            infoRow("可用", "\(ByteFormatter.formatBytes(disk.availableBytes))，共 \(ByteFormatter.formatBytes(disk.totalBytes))")
+            let available = ByteFormatter.formatBytes(disk.availableBytes)
+            let total = ByteFormatter.formatBytes(disk.totalBytes)
+            infoRow("可用", String(localized: "\(available)，共 \(total)"))
             meter(ratio: ratio, tint: ratio >= 0.85 ? .red : .accentColor)
             Button {
                 onOpenFeature("space_analyze")
@@ -236,9 +249,12 @@ struct HardwareInfoView: View {
     }
 
     private func displaysCard(_ displays: [HardwareProfile.Display]) -> some View {
-        infoCard(title: displays.count > 1 ? "显示器（\(displays.count) 台）" : "显示器", icon: "display") {
+        infoCard(
+            title: displays.count > 1 ? String(localized: "显示器（\(displays.count) 台）") : String(localized: "显示器"),
+            icon: "display"
+        ) {
             if displays.isEmpty {
-                infoRow("显示器", "无法读取")
+                infoRow("显示器", String(localized: "无法读取"))
             }
             ForEach(Array(displays.enumerated()), id: \.offset) { index, display in
                 if index > 0 {
@@ -249,25 +265,25 @@ struct HardwareInfoView: View {
                         .font(.app(.body, weight: .medium))
                         .lineLimit(1)
                     if display.isMain && displays.count > 1 {
-                        ApplePillBadge(text: "主显示器", tint: .accentColor)
+                        ApplePillBadge(text: String(localized: "主显示器"), tint: .accentColor)
                     }
                 }
                 infoRow("分辨率", HardwareInfoText.resolution(display))
                 if display.pointWidth != display.pixelWidth {
-                    infoRow("显示效果", "看起来像 \(display.pointWidth) × \(display.pointHeight)")
+                    infoRow("显示效果", String(localized: "看起来像 \(display.pointWidth) × \(display.pointHeight)"))
                 }
             }
         }
     }
 
     private func batteryCard(_ battery: HardwareProfile.Battery) -> some View {
-        infoCard(title: "电池", icon: battery.isCharging ? "battery.100.bolt" : "battery.75") {
+        infoCard(title: String(localized: "电池"), icon: battery.isCharging ? "battery.100.bolt" : "battery.75") {
             if let charge = battery.chargePercent {
-                infoRow("电量", "\(charge)% · \(HardwareInfoText.powerState(battery))")
+                infoRow("电量", String(localized: "\(charge)% · \(HardwareInfoText.powerState(battery))"))
                 meter(ratio: Double(charge) / 100, tint: charge <= 20 ? .orange : .green)
             }
             if let cycles = battery.cycleCount {
-                infoRow("循环次数", "\(cycles) 次")
+                infoRow("循环次数", String(localized: "\(cycles) 次"))
             }
             if let health = battery.healthPercent, let condition = HardwareInfoText.batteryCondition(battery) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -310,7 +326,7 @@ struct HardwareInfoView: View {
         .background(cardBackground)
     }
 
-    private func infoRow(_ label: String, _ value: String) -> some View {
+    private func infoRow(_ label: LocalizedStringKey, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label)
                 .font(.app(.caption))

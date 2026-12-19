@@ -9,9 +9,9 @@ public enum PrivacyDeviceKind: String, CaseIterable, Identifiable, Sendable, Cod
 
     public var title: String {
         switch self {
-        case .camera: return "摄像头"
-        case .microphone: return "麦克风"
-        case .screenRecording: return "屏幕录制"
+        case .camera: return String(localized: "摄像头")
+        case .microphone: return String(localized: "麦克风")
+        case .screenRecording: return String(localized: "屏幕录制")
         }
     }
 
