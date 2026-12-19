@@ -36,7 +36,7 @@ public struct JunkCleaner: Sendable {
 
         for result in results where result.isSelected && result.totalBytes > 0 {
             if Task.isCancelled { break }
-            onProgress?(CleanProgress(phase: .preparing, completed: 0, total: 0, currentItem: result.rule.name, freedBytes: 0))
+            onProgress?(CleanProgress(phase: .preparing, completed: 0, total: 0, currentItem: result.rule.displayName, freedBytes: 0))
 
             // `topEntries` is a capped, top-level summary for display only. Deletion targets are
             // recomputed from the rule so `onlyExtensions` and nested `excludeSubpaths` are honored
@@ -136,7 +136,7 @@ public struct JunkCleaner: Sendable {
                         removedCount += safePrivPaths.count
                     } catch {
                         skippedCount += safePrivPaths.count
-                        errors.append("特权清理未就绪: \(error.localizedDescription)")
+                        errors.append(String(localized: "特权清理未就绪: \(error.localizedDescription)"))
                         privilegedUnavailable = true
                     }
                 }

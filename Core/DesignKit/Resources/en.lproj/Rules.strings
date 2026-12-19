@@ -1,0 +1,30 @@
+/*
+ English names and descriptions of the built-in Smart Scan rules
+ (Modules/JunkCleanKit/Resources/rules/*.json), keyed by their Chinese text.
+ Rules a user adds are shown as written.
+*/
+
+"Xcode 开发垃圾" = "Xcode Developer Junk";
+"DerivedData、构建缓存与模拟器日志" = "DerivedData, build caches and simulator logs";
+"Visual Studio Code" = "Visual Studio Code";
+"VS Code 缓存及日志文件" = "VS Code caches and log files";
+"微信缓存" = "WeChat Cache";
+"微信客户端临时缓存文件（不含聊天记录）" = "Temporary WeChat cache files (chat history is not included)";
+"Homebrew 下载缓存" = "Homebrew Download Cache";
+"Homebrew 安装软件包遗留的压缩包缓存" = "Package archives Homebrew left behind after installing";
+"Google Chrome 缓存" = "Google Chrome Cache";
+"Chrome 浏览器页面与媒体缓存" = "Chrome page and media cache";
+"Safari 网页缓存" = "Safari Web Cache";
+"Safari 浏览器临时缓存文件" = "Temporary Safari cache files";
+"系统与用户缓存" = "System and User Caches";
+"系统和应用在用户目录下产生的临时缓存" = "Temporary caches the system and apps create in your home folder";
+"系统日志" = "System Logs";
+"系统运行时产生的日志或崩溃报告，用于排错" = "Logs and crash reports the system writes, used for troubleshooting";
+"系统诊断日志 (需特权)" = "System Diagnostic Logs (Needs Helper)";
+"/var/db/diagnostics 与 /Library/Logs 下的系统级诊断日志" = "System diagnostic logs in /var/db/diagnostics and /Library/Logs";
+"废纸篓" = "Trash";
+"清理前请确认废纸篓中的文件都是可删除的" = "Before cleaning, make sure everything in the Trash can be deleted";
+"下载目录安装包" = "Installers in Downloads";
+"清理前请确认下载中的安装包/压缩包都是可删除的" = "Before cleaning, make sure the installers and archives in Downloads can be deleted";
+"iOS 设备备份" = "iOS Device Backups";
+"清理前请确认备份文件都是可删除的" = "Before cleaning, make sure the backups can be deleted";

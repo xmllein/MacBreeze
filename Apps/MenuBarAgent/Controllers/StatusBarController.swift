@@ -139,7 +139,7 @@ final class PopoverViewModel: ObservableObject {
     func quickClean() {
         guard !isCleaning else { return }
         isCleaning = true
-        showStatus("正在快速清理...", autoDismissAfter: nil)
+        showStatus(String(localized: "正在快速清理..."), autoDismissAfter: nil)
         Task {
             let rules = ((try? RuleLoader.loadDefaultRules()) ?? [])
                 .filter { $0.riskLevel == .recommended && !$0.requiresRoot }
@@ -152,19 +152,19 @@ final class PopoverViewModel: ObservableObject {
             let summary = await cleaner.clean(results: results)
             self.estimatedJunkBytes = 0
             self.isCleaning = false
-            self.showStatus("已释放 \(ByteFormatter.formatBytes(summary.freedBytes))")
+            self.showStatus(String(localized: "已释放 \(ByteFormatter.formatBytes(summary.freedBytes))"))
         }
     }
 
     func releaseMemory() {
         guard !isReleasingMemory else { return }
         isReleasingMemory = true
-        showStatus("正在释放内存...", autoDismissAfter: nil)
+        showStatus(String(localized: "正在释放内存..."), autoDismissAfter: nil)
         Task {
             let purged = await helperClient.purgeMemory()
             self.isReleasingMemory = false
             self.showStatus(
-                purged ? "已通过特权服务释放缓存内存" : "已触发轻量内存整理（安装特权助手可深度释放）",
+                purged ? String(localized: "已通过特权服务释放缓存内存") : String(localized: "已触发轻量内存整理（安装特权助手可深度释放）"),
                 isWarning: !purged,
                 autoDismissAfter: 4.5
             )
@@ -174,16 +174,16 @@ final class PopoverViewModel: ObservableObject {
     func terminateProcess(_ entry: ProcessMemoryEntry) {
         if let app = NSRunningApplication(processIdentifier: entry.pid) {
             app.terminate()
-            showStatus("已请求关闭 \(entry.name)")
+            showStatus(String(localized: "已请求关闭 \(entry.name)"))
         } else {
-            showStatus("无法温和退出系统或后台进程 \(entry.name)", isWarning: true)
+            showStatus(String(localized: "无法温和退出系统或后台进程 \(entry.name)"), isWarning: true)
         }
     }
 
     func cleanTrashAlert(_ alert: TrashedAppAlert) {
         guard !isCleaningLeftovers else { return }
         isCleaningLeftovers = true
-        showStatus("正在清理 \(alert.appName) 残留...", autoDismissAfter: nil)
+        showStatus(String(localized: "正在清理 \(alert.appName) 残留..."), autoDismissAfter: nil)
         Task {
             let summary = await uninstaller.uninstall(
                 appName: alert.appName,
@@ -195,7 +195,7 @@ final class PopoverViewModel: ObservableObject {
             self.isCleaningLeftovers = false
             self.pendingTrashAlerts.removeAll { $0.id == alert.id }
             self.onDismissTrashAlert?(alert.id)
-            self.showStatus("已清理 \(alert.appName) 残留 \(ByteFormatter.formatBytes(summary.freedBytes))")
+            self.showStatus(String(localized: "已清理 \(alert.appName) 残留 \(ByteFormatter.formatBytes(summary.freedBytes))"))
         }
     }
 
@@ -649,17 +649,17 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             popover.performClose(nil)
         }
         let menu = NSMenu()
-        menu.addItem(makeMenuItem(title: "打开 MacBreeze", action: #selector(menuOpenHome)))
-        menu.addItem(makeMenuItem(title: "开始智能扫描", action: #selector(menuOpenSmartScan)))
-        menu.addItem(makeMenuItem(title: "释放缓存内存", action: #selector(menuReleaseMemory)))
+        menu.addItem(makeMenuItem(title: String(localized: "打开 MacBreeze"), action: #selector(menuOpenHome)))
+        menu.addItem(makeMenuItem(title: String(localized: "开始智能扫描"), action: #selector(menuOpenSmartScan)))
+        menu.addItem(makeMenuItem(title: String(localized: "释放缓存内存"), action: #selector(menuReleaseMemory)))
         menu.addItem(.separator())
-        menu.addItem(makeMenuItem(title: "磁盘空间分析", action: #selector(menuOpenSpaceAnalyzer)))
-        menu.addItem(makeMenuItem(title: "应用卸载", action: #selector(menuOpenUninstaller)))
-        menu.addItem(makeMenuItem(title: "隐私设备守护", action: #selector(menuOpenPrivacyGuard)))
-        menu.addItem(makeMenuItem(title: "网络测速", action: #selector(menuOpenNetworkSpeed)))
+        menu.addItem(makeMenuItem(title: String(localized: "磁盘空间分析"), action: #selector(menuOpenSpaceAnalyzer)))
+        menu.addItem(makeMenuItem(title: String(localized: "应用卸载"), action: #selector(menuOpenUninstaller)))
+        menu.addItem(makeMenuItem(title: String(localized: "隐私设备守护"), action: #selector(menuOpenPrivacyGuard)))
+        menu.addItem(makeMenuItem(title: String(localized: "网络测速"), action: #selector(menuOpenNetworkSpeed)))
         menu.addItem(.separator())
-        menu.addItem(makeMenuItem(title: "设置与权限…", action: #selector(menuOpenSettings)))
-        menu.addItem(makeMenuItem(title: "退出菜单栏监控", action: #selector(menuQuitAgent)))
+        menu.addItem(makeMenuItem(title: String(localized: "设置与权限…"), action: #selector(menuOpenSettings)))
+        menu.addItem(makeMenuItem(title: String(localized: "退出菜单栏监控"), action: #selector(menuQuitAgent)))
 
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
@@ -762,11 +762,11 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             if consecutiveHighLoadTicks >= 3 && Date() >= highLoadDismissedUntil {
                 let message: String
                 if cpuHigh && memHigh {
-                    message = "CPU（\(Int(snapshot.cpuPercent.rounded()))%）与内存（\(Int(snapshot.memory.usagePercent.rounded()))%）持续高负载"
+                    message = String(localized: "CPU（\(Int(snapshot.cpuPercent.rounded()))%）与内存（\(Int(snapshot.memory.usagePercent.rounded()))%）持续高负载")
                 } else if cpuHigh {
-                    message = "CPU 负载持续偏高（\(Int(snapshot.cpuPercent.rounded()))%），可检查下方高占用进程"
+                    message = String(localized: "CPU 负载持续偏高（\(Int(snapshot.cpuPercent.rounded()))%），可检查下方高占用进程")
                 } else {
-                    message = "内存占用持续偏高（\(Int(snapshot.memory.usagePercent.rounded()))%），建议释放缓存或退出应用"
+                    message = String(localized: "内存占用持续偏高（\(Int(snapshot.memory.usagePercent.rounded()))%），建议释放缓存或退出应用")
                 }
                 activeHighLoadAlert = message
                 if isPopoverOpen { activeViewModel?.highLoadAlertMessage = message }

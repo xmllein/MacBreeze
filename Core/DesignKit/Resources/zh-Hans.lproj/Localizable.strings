@@ -1,0 +1,5 @@
+/*
+ Simplified Chinese is the development language: the Chinese text in the code is the key
+ and is shown as written, so this table is empty. Add an entry only when the Chinese shown
+ on screen should differ from the key. The English table is en.lproj/Localizable.strings.
+*/

@@ -10,9 +10,9 @@ public enum DuplicateKeepStrategy: String, CaseIterable, Identifiable, Sendable 
 
     public var title: String {
         switch self {
-        case .keepNewest: return "保留最新修改"
-        case .keepOldest: return "保留最早创建"
-        case .keepShortestPath: return "保留最短路径"
+        case .keepNewest: return String(localized: "保留最新修改")
+        case .keepOldest: return String(localized: "保留最早创建")
+        case .keepShortestPath: return String(localized: "保留最短路径")
         }
     }
 }
@@ -56,7 +56,7 @@ public struct DuplicateGroup: Identifiable, Sendable, Equatable {
     }
 
     public var displayName: String {
-        files.first?.fileName ?? "重复文件"
+        files.first?.fileName ?? String(localized: "重复文件")
     }
 
     public var redundantCount: Int {
@@ -118,6 +118,16 @@ public enum DuplicateScanStage: String, Sendable {
     case partialHash = "快速抽样比对"
     case fullHash = "精准内容校验"
     case finished = "扫描完成"
+
+    /// The stage name shown in the interface, in the user's language.
+    public var title: String {
+        switch self {
+        case .walking: return String(localized: "遍历文件目录")
+        case .partialHash: return String(localized: "快速抽样比对")
+        case .fullHash: return String(localized: "精准内容校验")
+        case .finished: return String(localized: "扫描完成")
+        }
+    }
 }
 
 public struct DuplicateScanProgress: Sendable {

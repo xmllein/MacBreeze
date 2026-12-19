@@ -91,9 +91,9 @@ struct GuidedStepHeader: View {
     let currentStep: Int // 1 = scanning, 2 = review, 3 = done
 
     private let steps: [(Int, String)] = [
-        (1, "智能扫描"),
-        (2, "确认清理项"),
-        (3, "释放完成"),
+        (1, String(localized: "智能扫描")),
+        (2, String(localized: "确认清理项")),
+        (3, String(localized: "释放完成")),
     ]
 
     var body: some View {
@@ -370,7 +370,7 @@ struct PhotoSelectionBadge: View {
 /// Shown in place of results after the user stops a scan, so a stopped scan never looks
 /// like one that found nothing.
 struct ScanCancelledView: View {
-    var message: String = "扫描在中途停止，结果不完整，所以没有显示。"
+    var message: String = String(localized: "扫描在中途停止，结果不完整，所以没有显示。")
     let onRescan: () -> Void
 
     var body: some View {
@@ -403,7 +403,7 @@ struct ScanStartView: View {
     let detail: String
     /// Folders the scan reads, as shown to the user (for example "下载", "文稿").
     let folders: [String]
-    var startTitle: String = "开始扫描"
+    var startTitle: String = String(localized: "开始扫描")
     let onStart: () -> Void
     var onChooseFolder: (() -> Void)?
 

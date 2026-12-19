@@ -12,8 +12,8 @@ private enum PopoverTab: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .cleaner: return "智能清理"
-        case .system: return "系统状态"
+        case .cleaner: return String(localized: "智能清理")
+        case .system: return String(localized: "系统状态")
         }
     }
 }
@@ -129,7 +129,7 @@ struct PopoverContentView: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(viewModel.isEstimatingJunk ? "估算中..." : ByteFormatter.formatBytes(viewModel.estimatedJunkBytes))
+                        Text(viewModel.isEstimatingJunk ? String(localized: "估算中...") : ByteFormatter.formatBytes(viewModel.estimatedJunkBytes))
                             .font(.app(.title, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .contentTransition(.numericText())
@@ -159,8 +159,8 @@ struct PopoverContentView: View {
                 } label: {
                     Text(
                         viewModel.isCleaning
-                            ? "清理中..."
-                            : (viewModel.isEstimatingJunk ? "扫描中..." : (hasCleanableJunk ? "一键快清" : "重新扫描"))
+                            ? String(localized: "清理中...")
+                            : (viewModel.isEstimatingJunk ? String(localized: "扫描中...") : (hasCleanableJunk ? String(localized: "一键快清") : String(localized: "重新扫描")))
                     )
                     .font(.app(.body, weight: .semibold))
                     .foregroundColor(hasCleanableJunk || viewModel.isCleaning ? .white : .primary)
@@ -424,13 +424,13 @@ struct PopoverContentView: View {
 
     private var quickCleanSubtitle: String {
         if viewModel.isEstimatingJunk {
-            return "正在快速扫描常见缓存目录"
+            return String(localized: "正在快速扫描常见缓存目录")
         } else if viewModel.estimatedJunkBytes >= 100 * 1024 * 1024 {
-            return "发现较多安全缓存，建议立即释放"
+            return String(localized: "发现较多安全缓存，建议立即释放")
         } else if viewModel.estimatedJunkBytes > 0 {
-            return "少量缓存，可随时一键清理"
+            return String(localized: "少量缓存，可随时一键清理")
         } else {
-            return "当前非常清爽，无需清理"
+            return String(localized: "当前非常清爽，无需清理")
         }
     }
 
@@ -443,19 +443,19 @@ struct PopoverContentView: View {
 
     private var memoryStatusLabel: String {
         let pct = viewModel.snapshot.memory.usagePercent
-        if pct >= 85 { return "偏高" }
-        if pct >= 68 { return "适中" }
-        return "流畅"
+        if pct >= 85 { return String(localized: "偏高") }
+        if pct >= 68 { return String(localized: "适中") }
+        return String(localized: "流畅")
     }
 
     private var memoryGuidanceText: String {
         let pct = viewModel.snapshot.memory.usagePercent
         if pct >= 85 {
-            return "建议退出高占用应用或释放缓存"
+            return String(localized: "建议退出高占用应用或释放缓存")
         } else if pct >= 68 {
-            return "悬停下方高占用应用可温和退出"
+            return String(localized: "悬停下方高占用应用可温和退出")
         } else {
-            return "当前内存充裕，系统运行流畅"
+            return String(localized: "当前内存充裕，系统运行流畅")
         }
     }
 
@@ -523,21 +523,21 @@ struct PopoverContentView: View {
                         progress: min(1.0, max(0.02, viewModel.snapshot.cpuPercent / 100.0)),
                         tint: viewModel.snapshot.cpuPercent >= 80 ? .red : .blue,
                         value: String(format: "%.0f%%", viewModel.snapshot.cpuPercent),
-                        label: "CPU 负载",
+                        label: String(localized: "CPU 负载"),
                         sublabel: viewModel.snapshot.sensors.cpuTemperatureCelsius.map { String(format: "%.0f°C", $0) } ?? "--"
                     )
                     ringMetricCard(
                         progress: min(1.0, max(0.02, viewModel.snapshot.memory.usagePercent / 100.0)),
                         tint: memoryTint,
                         value: String(format: "%.0f%%", viewModel.snapshot.memory.usagePercent),
-                        label: "内存占用",
-                        sublabel: "已用 \(ByteFormatter.formatMemoryBytes(viewModel.snapshot.memory.usedBytes))"
+                        label: String(localized: "内存占用"),
+                        sublabel: String(localized: "已用 \(ByteFormatter.formatMemoryBytes(viewModel.snapshot.memory.usedBytes))")
                     )
                     ringMetricCard(
                         progress: min(1.0, max(0.02, viewModel.snapshot.disk.usagePercent / 100.0)),
                         tint: viewModel.snapshot.disk.usagePercent >= 85 ? .red : .purple,
                         value: String(format: "%.0f%%", viewModel.snapshot.disk.usagePercent),
-                        label: "磁盘已用",
+                        label: String(localized: "磁盘已用"),
                         sublabel: ByteFormatter.formatBytes(viewModel.snapshot.disk.availableBytes)
                     )
                 }
@@ -702,7 +702,7 @@ struct PopoverContentView: View {
                         privacyToggleCard(
                             icon: "camera.fill",
                             tint: .blue,
-                            title: "摄像头提醒",
+                            title: String(localized: "摄像头提醒"),
                             isLiveActive: viewModel.privacySnapshot.camera.isActive,
                             isOn: Binding(
                                 get: { viewModel.privacySettings.cameraGuardEnabled },
@@ -716,7 +716,7 @@ struct PopoverContentView: View {
                         privacyToggleCard(
                             icon: "mic.fill",
                             tint: .orange,
-                            title: "麦克风提醒",
+                            title: String(localized: "麦克风提醒"),
                             isLiveActive: viewModel.privacySnapshot.microphone.isActive,
                             isOn: Binding(
                                 get: { viewModel.privacySettings.microphoneGuardEnabled },
@@ -730,7 +730,7 @@ struct PopoverContentView: View {
                         privacyToggleCard(
                             icon: "rectangle.dashed.badge.record",
                             tint: .purple,
-                            title: "录屏守护",
+                            title: String(localized: "录屏守护"),
                             isLiveActive: viewModel.privacySnapshot.screenRecording.isActive,
                             isOn: Binding(
                                 get: { viewModel.privacySettings.screenGuardEnabled },
@@ -744,7 +744,7 @@ struct PopoverContentView: View {
                         privacyToggleCard(
                             icon: "bell.badge.fill",
                             tint: .green,
-                            title: "高负载提示",
+                            title: String(localized: "高负载提示"),
                             isLiveActive: false,
                             isOn: Binding(
                                 get: { viewModel.privacySettings.highLoadAlertEnabled },
@@ -822,7 +822,7 @@ struct PopoverContentView: View {
             }
 
             HStack {
-                Text(isLiveActive ? "调用中" : (isOn.wrappedValue ? "已开启" : "未开启"))
+                Text(isLiveActive ? String(localized: "调用中") : (isOn.wrappedValue ? String(localized: "已开启") : String(localized: "未开启")))
                     .font(.app(.caption2, weight: .medium))
                     .foregroundColor(isLiveActive ? .red : (isOn.wrappedValue ? .green : .secondary))
                 Spacer()
@@ -847,20 +847,20 @@ struct PopoverContentView: View {
 
         switch action {
         case .quickClean(let bytes):
-            title = "永久删除约 \(ByteFormatter.formatBytes(bytes)) 的缓存与日志？"
-            message = "只清理「建议清理」项。文件会被直接删除，不进入废纸篓，无法恢复。"
-            confirmTitle = "永久删除"
+            title = String(localized: "永久删除约 \(ByteFormatter.formatBytes(bytes)) 的缓存与日志？")
+            message = String(localized: "只清理「建议清理」项。文件会被直接删除，不进入废纸篓，无法恢复。")
+            confirmTitle = String(localized: "永久删除")
             tint = .red
             detailRoute = "smart_scan"
         case .terminateProcess(let proc):
-            title = "退出「\(proc.name)」？"
-            message = "未保存的内容可能丢失，应用可能会先询问是否保存。"
-            confirmTitle = "退出"
+            title = String(localized: "退出「\(proc.name)」？")
+            message = String(localized: "未保存的内容可能丢失，应用可能会先询问是否保存。")
+            confirmTitle = String(localized: "退出")
             tint = .orange
         case .cleanLeftovers(let alert):
-            title = "清理「\(alert.appName)」的 \(alert.leftovers.count) 项残留？"
-            message = "共 \(ByteFormatter.formatBytes(alert.totalLeftoverBytes))，将移至废纸篓，可以从废纸篓恢复。"
-            confirmTitle = "移至废纸篓"
+            title = String(localized: "清理「\(alert.appName)」的 \(alert.leftovers.count) 项残留？")
+            message = String(localized: "共 \(ByteFormatter.formatBytes(alert.totalLeftoverBytes))，将移至废纸篓，可以从废纸篓恢复。")
+            confirmTitle = String(localized: "移至废纸篓")
             tint = .orange
             detailRoute = "uninstaller"
         }

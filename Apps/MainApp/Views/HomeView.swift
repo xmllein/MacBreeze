@@ -17,7 +17,7 @@ struct HomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ModuleHeaderView(title: "概览", subtitle: headerSubtitle) {
+            ModuleHeaderView(title: String(localized: "概览"), subtitle: headerSubtitle) {
                 menuBarStatusButton
             }
             Divider().opacity(0.6)
@@ -72,8 +72,8 @@ struct HomeView: View {
     }
 
     private var headerSubtitle: String {
-        guard let health = viewModel.quickHealth else { return "欢迎使用 MacBreeze" }
-        return "\(ByteFormatter.rootVolumeName) · 可用 \(ByteFormatter.formatBytes(health.diskAvailableBytes))"
+        guard let health = viewModel.quickHealth else { return String(localized: "欢迎使用 MacBreeze") }
+        return String(localized: "\(ByteFormatter.rootVolumeName) · 可用 \(ByteFormatter.formatBytes(health.diskAvailableBytes))")
     }
 
     private var menuBarStatusButton: some View {
@@ -110,7 +110,7 @@ struct HomeView: View {
                 Text("畅快清理，焕然一新")
                     .font(.app(.title, weight: .semibold, design: .rounded))
                     .foregroundColor(.primary)
-                Text(viewModel.quickHealth?.guidanceCopy ?? "扫描系统和应用留下的缓存与日志，确认后再清理。")
+                Text(viewModel.quickHealth?.guidanceCopy ?? String(localized: "扫描系统和应用留下的缓存与日志，确认后再清理。"))
                     .font(.app(.body))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -172,7 +172,7 @@ struct HomeView: View {
                     Image(systemName: "sparkle.magnifyingglass")
                         .font(.app(.callout, weight: .semibold))
                 }
-                Text(viewModel.isCleaning ? "查看清理进度" : (viewModel.isSmartScanRunning ? "查看扫描进度" : "开始智能扫描"))
+                Text(viewModel.isCleaning ? String(localized: "查看清理进度") : (viewModel.isSmartScanRunning ? String(localized: "查看扫描进度") : String(localized: "开始智能扫描")))
                     .font(.app(.headline, weight: .semibold, design: .rounded))
             }
             .foregroundColor(.white)
@@ -451,7 +451,7 @@ private struct MenuBarMonitorSheet: View {
                         Text("状态栏监控")
                             .font(.app(.title, weight: .semibold, design: .rounded))
                         ApplePillBadge(
-                            text: isMenuBarAgentRunning ? "运行中" : "未启动",
+                            text: isMenuBarAgentRunning ? String(localized: "运行中") : String(localized: "未启动"),
                             tint: isMenuBarAgentRunning ? .green : .secondary
                         )
                     }
@@ -478,8 +478,8 @@ private struct MenuBarMonitorSheet: View {
 
                 if let health = quickHealth {
                     HStack(spacing: 12) {
-                        miniStatBox(title: "内存占用", value: "\(Int(health.memoryUsedPercent.rounded()))%", tint: .orange)
-                        miniStatBox(title: "磁盘可用", value: ByteFormatter.formatBytes(health.diskAvailableBytes), tint: .blue)
+                        miniStatBox(title: String(localized: "内存占用"), value: "\(Int(health.memoryUsedPercent.rounded()))%", tint: .orange)
+                        miniStatBox(title: String(localized: "磁盘可用"), value: ByteFormatter.formatBytes(health.diskAvailableBytes), tint: .blue)
                     }
                     .padding(.top, 4)
                 }

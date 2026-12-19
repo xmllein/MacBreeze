@@ -20,7 +20,7 @@ Pure Swift, three processes, about 12–25 MB for the menu bar part, and nothing
 
 </div>
 
-> The app's interface is in Simplified Chinese for now. English and Traditional Chinese UI are planned.
+> The app's interface is in English and Simplified Chinese and follows the language set in System Settings. Traditional Chinese UI is planned.
 
 ---
 

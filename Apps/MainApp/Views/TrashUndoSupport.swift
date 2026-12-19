@@ -36,8 +36,8 @@ struct TrashUndoOffer: Equatable {
     ) -> [BannerAction] {
         guard let offer, offer.message == message, !isRestoring else { return [] }
         return [
-            BannerAction(title: "在废纸篓中显示", action: { offer.showInTrash() }),
-            BannerAction(title: "撤销", action: onUndo),
+            BannerAction(title: String(localized: "在废纸篓中显示"), action: { offer.showInTrash() }),
+            BannerAction(title: String(localized: "撤销"), action: onUndo),
         ]
     }
 
@@ -47,13 +47,13 @@ struct TrashUndoOffer: Equatable {
         let restored = result.restoredPaths.count
         let failed = result.failedPaths.count
         if failed == 0 {
-            var text = "已将 \(restored) 项放回原来的位置"
-            if let note { text += "，\(note)" }
+            var text = String(localized: "已将 \(restored) 项放回原来的位置")
+            if let note { text += String(localized: "，\(note)") }
             return (text, .success)
         }
         if restored == 0 {
-            return ("没能放回：这些项目可能已不在废纸篓里，或原来的位置已有同名文件。可以在废纸篓里手动选择「放回原处」。", .warning)
+            return (String(localized: "没能放回：这些项目可能已不在废纸篓里，或原来的位置已有同名文件。可以在废纸篓里手动选择「放回原处」。"), .warning)
         }
-        return ("已放回 \(restored) 项，另有 \(failed) 项没能放回（可能已不在废纸篓里，或原来的位置已有同名文件），可以在废纸篓里手动还原。", .warning)
+        return (String(localized: "已放回 \(restored) 项，另有 \(failed) 项没能放回（可能已不在废纸篓里，或原来的位置已有同名文件），可以在废纸篓里手动还原。"), .warning)
     }
 }

@@ -83,7 +83,7 @@ final class LargeFileCleanerViewModel: ObservableObject {
         if let custom = customRootPath {
             return (custom as NSString).lastPathComponent
         }
-        return "常用用户目录"
+        return String(localized: "常用用户目录")
     }
 
     func pickCustomFolder() {
@@ -91,7 +91,7 @@ final class LargeFileCleanerViewModel: ObservableObject {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "选择扫描目录"
+        panel.prompt = String(localized: "选择扫描目录")
         if panel.runModal() == .OK, let url = panel.url {
             customRootPath = url.path
             startScan()
@@ -107,7 +107,7 @@ final class LargeFileCleanerViewModel: ObservableObject {
         scanTask?.cancel()
         hasStarted = true
         isScanning = true
-        currentScanPath = "正在扫描用户文件夹..."
+        currentScanPath = String(localized: "正在扫描用户文件夹...")
         scannedFiles = 0
         foundCount = 0
         wasCancelled = false
@@ -180,10 +180,10 @@ final class LargeFileCleanerViewModel: ObservableObject {
                 let message: String
                 if summary.failedPaths.isEmpty {
                     self.bannerKind = .success
-                    message = "已将 \(summary.removedCount) 个大文件移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))"
+                    message = String(localized: "已将 \(summary.removedCount) 个大文件移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))")
                 } else {
                     self.bannerKind = .warning
-                    message = "已移至废纸篓 \(summary.removedCount) 个文件，另有 \(summary.failedPaths.count) 个文件因权限受限未能移除"
+                    message = String(localized: "已移至废纸篓 \(summary.removedCount) 个文件，另有 \(summary.failedPaths.count) 个文件因权限受限未能移除")
                 }
                 self.lastTrashedRows = selected.filter { removedIDs.contains($0.id) }
                 self.trashUndo = TrashUndoOffer.make(items: summary.trashedItems, message: message)
@@ -214,7 +214,7 @@ final class LargeFileCleanerViewModel: ObservableObject {
                 self.lastTrashedRows = []
                 self.trashUndo = nil
                 self.isRestoring = false
-                let banner = TrashUndoOffer.restoreBanner(result, note: "已重新列出")
+                let banner = TrashUndoOffer.restoreBanner(result, note: String(localized: "已重新列出"))
                 self.bannerKind = banner.kind
                 self.bannerMessage = banner.message
             }
@@ -232,7 +232,6 @@ struct LargeFileCleanerView: View {
         let df = DateFormatter()
         df.dateStyle = .medium
         df.timeStyle = .none
-        df.locale = Locale(identifier: "zh_CN")
         return df
     }()
 
@@ -263,9 +262,9 @@ struct LargeFileCleanerView: View {
             } else if !viewModel.hasStarted {
                 ScanStartView(
                     icon: "folder.badge.gearshape",
-                    title: "查找 ≥ \(viewModel.threshold.label) 的大文件",
-                    detail: "找出占用空间较多的文件，按类型分组列出。不会自动勾选任何文件，选中的文件会移到废纸篓，可以恢复。",
-                    folders: ["下载", "桌面", "文稿", "影片", "音乐", "图片"],
+                    title: String(localized: "查找 ≥ \(viewModel.threshold.label) 的大文件"),
+                    detail: String(localized: "找出占用空间较多的文件，按类型分组列出。不会自动勾选任何文件，选中的文件会移到废纸篓，可以恢复。"),
+                    folders: [String(localized: "下载"), String(localized: "桌面"), String(localized: "文稿"), String(localized: "影片"), String(localized: "音乐"), String(localized: "图片")],
                     onStart: { viewModel.startScan() },
                     onChooseFolder: { viewModel.pickCustomFolder() }
                 )
@@ -293,18 +292,18 @@ struct LargeFileCleanerView: View {
     }
 
     private var trashConfirmMessage: String {
-        var text = "预计释放 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。文件会移到废纸篓，可以从废纸篓恢复。"
+        var text = String(localized: "预计释放 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。文件会移到废纸篓，可以从废纸篓恢复。")
         let hidden = viewModel.hiddenSelectedItems.count
         if hidden > 0 {
-            text += "\n\n其中 \(hidden) 个文件不在当前显示的分类里。"
+            text += String(localized: "\n\n其中 \(hidden) 个文件不在当前显示的分类里。")
         }
         return text
     }
 
     private var topHeader: some View {
         ModuleHeaderView(
-            title: "大文件清理",
-            subtitle: "找出下载、桌面、文稿和媒体文件夹里占空间多的文件"
+            title: String(localized: "大文件清理"),
+            subtitle: String(localized: "找出下载、桌面、文稿和媒体文件夹里占空间多的文件")
         ) {
             Picker("阈值", selection: $viewModel.threshold) {
                 ForEach(LargeFileThreshold.allCases) { t in
@@ -383,7 +382,7 @@ struct LargeFileCleanerView: View {
 
     private var filterBar: some View {
         HStack(spacing: 6) {
-            categoryChip(nil, title: "全部 (\(viewModel.items.count))")
+            categoryChip(nil, title: String(localized: "全部 (\(viewModel.items.count))"))
             ForEach(LargeFileCategory.allCases, id: \.self) { cat in
                 let count = viewModel.items.filter { $0.category == cat }.count
                 if count > 0 || viewModel.selectedCategory == cat {
@@ -614,10 +613,10 @@ struct LargeFileCleanerView: View {
                         .font(.app(.body, weight: .semibold))
                     Text(
                         viewModel.isTrashing
-                            ? "正在移至废纸篓..."
+                            ? String(localized: "正在移至废纸篓...")
                             : (viewModel.selectedCount > 0
-                                ? "移至废纸篓 (\(ByteFormatter.formatBytes(viewModel.selectedBytes)))"
-                                : "请选择要清理的文件")
+                                ? String(localized: "移至废纸篓 (\(ByteFormatter.formatBytes(viewModel.selectedBytes)))")
+                                : String(localized: "请选择要清理的文件"))
                     )
                     .font(.app(.body, weight: .semibold))
                 }

@@ -45,10 +45,10 @@ struct OnboardingSheet: View {
             VStack(spacing: 10) {
                 setupRow(
                     icon: "externaldrive.badge.checkmark",
-                    title: "完全磁盘访问权限",
+                    title: String(localized: "完全磁盘访问权限"),
                     detail: hasFullDiskAccess
-                        ? "已授权，可以扫描 Safari、邮件等受保护位置的缓存。"
-                        : "建议开启。不开启时，Safari、邮件和部分应用的缓存读取不到，扫描结果会偏少。在系统设置里打开 MacBreeze 的开关后回到这里。",
+                        ? String(localized: "已授权，可以扫描 Safari、邮件等受保护位置的缓存。")
+                        : String(localized: "建议开启。不开启时，Safari、邮件和部分应用的缓存读取不到，扫描结果会偏少。在系统设置里打开 MacBreeze 的开关后回到这里。"),
                     isDone: hasFullDiskAccess,
                     isOptional: false
                 ) {
@@ -64,7 +64,7 @@ struct OnboardingSheet: View {
 
                 setupRow(
                     icon: "lock.shield",
-                    title: "特权助手",
+                    title: String(localized: "特权助手"),
                     detail: helperDetail,
                     isDone: helperManager.state == .enabled,
                     isOptional: true
@@ -83,10 +83,10 @@ struct OnboardingSheet: View {
 
                 setupRow(
                     icon: "menubar.rectangle",
-                    title: "菜单栏监控",
+                    title: String(localized: "菜单栏监控"),
                     detail: viewModel.isMenuBarAgentRunning
-                        ? "正在运行。关闭主窗口后，它会留在菜单栏显示 CPU、内存、网速，并提醒摄像头和麦克风的使用。"
-                        : "可选。启动后，关闭主窗口它也会留在菜单栏，显示 CPU、内存、网速，并提醒摄像头和麦克风的使用。",
+                        ? String(localized: "正在运行。关闭主窗口后，它会留在菜单栏显示 CPU、内存、网速，并提醒摄像头和麦克风的使用。")
+                        : String(localized: "可选。启动后，关闭主窗口它也会留在菜单栏，显示 CPU、内存、网速，并提醒摄像头和麦克风的使用。"),
                     isDone: viewModel.isMenuBarAgentRunning,
                     isOptional: true
                 ) {
@@ -135,15 +135,15 @@ struct OnboardingSheet: View {
     private var helperDetail: String {
         switch helperManager.state {
         case .enabled:
-            return "已安装，可以清理系统缓存和诊断日志。"
+            return String(localized: "已安装，可以清理系统缓存和诊断日志。")
         case .requiresApproval:
-            return "已提交安装。请在「系统设置 → 通用 → 登录项」的「允许在后台」里打开 MacBreeze。"
+            return String(localized: "已提交安装。请在「系统设置 → 通用 → 登录项」的「允许在后台」里打开 MacBreeze。")
         case .notRegistered:
-            return "可选。只有清理系统级缓存（/Library/Caches、诊断日志）时需要；不安装时这些项目会被跳过。"
+            return String(localized: "可选。只有清理系统级缓存（/Library/Caches、诊断日志）时需要；不安装时这些项目会被跳过。")
         case .notBundled:
-            return "当前不是从打包的 MacBreeze.app 运行，无法安装。"
+            return String(localized: "当前不是从打包的 MacBreeze.app 运行，无法安装。")
         case .failed(let message):
-            return "安装失败：\(message)"
+            return String(localized: "安装失败：\(message)")
         }
     }
 
@@ -171,11 +171,11 @@ struct OnboardingSheet: View {
                     Text(title)
                         .font(.app(.callout, weight: .semibold))
                     if isDone {
-                        ApplePillBadge(text: "已完成", tint: .green)
+                        ApplePillBadge(text: String(localized: "已完成"), tint: .green)
                     } else if isOptional {
-                        ApplePillBadge(text: "可选", tint: .secondary)
+                        ApplePillBadge(text: String(localized: "可选"), tint: .secondary)
                     } else {
-                        ApplePillBadge(text: "建议", tint: .orange)
+                        ApplePillBadge(text: String(localized: "建议"), tint: .orange)
                     }
                 }
                 Text(detail)

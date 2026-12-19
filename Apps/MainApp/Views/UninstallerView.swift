@@ -12,8 +12,8 @@ enum AppSortOrder: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .name: return "按名称"
-        case .size: return "按大小"
+        case .name: return String(localized: "按名称")
+        case .size: return String(localized: "按大小")
         }
     }
 }
@@ -226,7 +226,7 @@ final class UninstallerViewModel: ObservableObject {
             guard await Self.quitRunningInstances(of: app) else {
                 self.isUninstalling = false
                 self.bannerKind = .warning
-                self.bannerMessage = "「\(app.name)」仍在运行，未能退出，已取消卸载。请先手动退出该应用后再试。"
+                self.bannerMessage = String(localized: "「\(app.name)」仍在运行，未能退出，已取消卸载。请先手动退出该应用后再试。")
                 return
             }
             let summary = await uninstaller.uninstall(
@@ -241,13 +241,13 @@ final class UninstallerViewModel: ObservableObject {
             let message: String
             if summary.failedPaths.isEmpty {
                 self.bannerKind = .success
-                message = "已将「\(summary.appName)」及 \(max(0, summary.removedCount - 1)) 项残留移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))"
+                message = String(localized: "已将「\(summary.appName)」及 \(max(0, summary.removedCount - 1)) 项残留移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))")
             } else if bundleFailed {
                 self.bannerKind = .warning
-                message = "「\(summary.appName)」卸载未完全成功（\(summary.failedPaths.count) 项需要管理员权限或被系统保护）"
+                message = String(localized: "「\(summary.appName)」卸载未完全成功（\(summary.failedPaths.count) 项需要管理员权限或被系统保护）")
             } else {
                 self.bannerKind = .warning
-                message = "已移除「\(summary.appName)」本体，另有 \(summary.failedPaths.count) 项受保护残留未能移至废纸篓"
+                message = String(localized: "已移除「\(summary.appName)」本体，另有 \(summary.failedPaths.count) 项受保护残留未能移至废纸篓")
             }
             self.trashUndo = TrashUndoOffer.make(items: summary.trashedItems, message: message)
             self.bannerMessage = message
@@ -290,8 +290,8 @@ final class UninstallerViewModel: ObservableObject {
             self.trashedAlerts.removeAll { $0.id == alert.id }
             self.bannerKind = summary.failedPaths.isEmpty ? .success : .warning
             let message = summary.failedPaths.isEmpty
-                ? "已清理废纸篓应用「\(summary.appName)」的 \(summary.removedCount) 项残留（\(ByteFormatter.formatBytes(summary.freedBytes))）"
-                : "已清理 \(summary.removedCount) 项残留，另有 \(summary.failedPaths.count) 项受系统保护未能清理"
+                ? String(localized: "已清理废纸篓应用「\(summary.appName)」的 \(summary.removedCount) 项残留（\(ByteFormatter.formatBytes(summary.freedBytes))）")
+                : String(localized: "已清理 \(summary.removedCount) 项残留，另有 \(summary.failedPaths.count) 项受系统保护未能清理")
             self.trashUndo = TrashUndoOffer.make(items: summary.trashedItems, message: message)
             self.bannerMessage = message
         }
@@ -401,13 +401,13 @@ struct UninstallerView: View {
     /// "，共 1.2 GB" once the app's size is known; empty while it is still being measured,
     /// so the confirmation never states a total that leaves the app out.
     private var uninstallSizeClause: String {
-        viewModel.selectedAppIsSized ? "，共 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))" : ""
+        viewModel.selectedAppIsSized ? String(localized: "，共 \(ByteFormatter.formatBytes(viewModel.totalUninstallBytes))") : ""
     }
 
     private var topHeader: some View {
         ModuleHeaderView(
-            title: "应用卸载",
-            subtitle: "连同应用留下的设置、缓存和数据一起移到废纸篓"
+            title: String(localized: "应用卸载"),
+            subtitle: String(localized: "连同应用留下的设置、缓存和数据一起移到废纸篓")
         ) {
             Button {
                 viewModel.loadApps()
@@ -435,7 +435,7 @@ struct UninstallerView: View {
                         .font(.app(.body, weight: .semibold))
                         .lineLimit(1)
                     if extraCount > 0 {
-                        ApplePillBadge(text: "另有 \(extraCount) 个应用", tint: .orange)
+                        ApplePillBadge(text: String(localized: "另有 \(extraCount) 个应用"), tint: .orange)
                     }
                 }
                 Text("发现 \(alert.leftovers.count) 项关联残留文件，共 \(ByteFormatter.formatBytes(alert.totalLeftoverBytes))")
@@ -534,13 +534,13 @@ struct UninstallerView: View {
                 Spacer()
             } else if viewModel.apps.isEmpty {
                 listEmptyState(
-                    title: "没有找到可卸载的应用",
-                    detail: "这里列出「应用程序」文件夹里的第三方应用，Apple 自带的应用不在其中。"
+                    title: String(localized: "没有找到可卸载的应用"),
+                    detail: String(localized: "这里列出「应用程序」文件夹里的第三方应用，Apple 自带的应用不在其中。")
                 )
             } else if viewModel.filteredApps.isEmpty {
                 listEmptyState(
-                    title: "没有名称包含「\(viewModel.trimmedSearchText)」的应用",
-                    detail: "可以试试应用的英文名或开发者名称。"
+                    title: String(localized: "没有名称包含「\(viewModel.trimmedSearchText)」的应用"),
+                    detail: String(localized: "可以试试应用的英文名或开发者名称。")
                 )
             } else {
                 ScrollView {
@@ -631,7 +631,7 @@ struct UninstallerView: View {
                                 .help("正在运行")
                         }
                     }
-                    Text(viewModel.isSized(app) ? ByteFormatter.formatBytes(app.bundleSizeBytes) : "正在计算…")
+                    Text(viewModel.isSized(app) ? ByteFormatter.formatBytes(app.bundleSizeBytes) : String(localized: "正在计算…"))
                         .font(.app(.caption, design: .rounded))
                         .monospacedDigit()
                         .foregroundColor(.secondary)
@@ -673,7 +673,7 @@ struct UninstallerView: View {
                                     ApplePillBadge(text: "v\(ver)", tint: .secondary)
                                 }
                                 if app.isRunning {
-                                    ApplePillBadge(text: "运行中", tint: .green)
+                                    ApplePillBadge(text: String(localized: "运行中"), tint: .green)
                                 }
                             }
                             Text(app.bundleIdentifier ?? app.bundlePath)
@@ -727,7 +727,7 @@ struct UninstallerView: View {
                                                 .lineLimit(1)
                                         }
                                         Spacer()
-                                        Text(viewModel.isSized(app) ? ByteFormatter.formatBytes(app.bundleSizeBytes) : "正在计算…")
+                                        Text(viewModel.isSized(app) ? ByteFormatter.formatBytes(app.bundleSizeBytes) : String(localized: "正在计算…"))
                                             .font(.app(.body, weight: .semibold, design: .rounded))
                                             .monospacedDigit()
                                     }
@@ -841,7 +841,7 @@ struct UninstallerView: View {
                         .lineLimit(1)
                     ApplePillBadge(text: item.kind.displayName, tint: .secondary)
                     if item.requiresPrivileged {
-                        ApplePillBadge(text: "系统级", tint: .orange)
+                        ApplePillBadge(text: String(localized: "系统级"), tint: .orange)
                     }
                 }
                 Text(item.path)

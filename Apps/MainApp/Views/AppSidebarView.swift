@@ -14,17 +14,17 @@ struct AppSidebarView: View {
     }
 
     private let cleanEntries: [SidebarEntry] = [
-        SidebarEntry(id: "large_file", title: "大文件清理", icon: "folder.badge.gearshape"),
-        SidebarEntry(id: "duplicate_file", title: "重复文件清理", icon: "square.on.square"),
-        SidebarEntry(id: "similar_photo", title: "相似照片清理", icon: "photo.on.rectangle.angled"),
-        SidebarEntry(id: "space_analyze", title: "磁盘空间分析", icon: "internaldrive"),
+        SidebarEntry(id: "large_file", title: String(localized: "大文件清理"), icon: "folder.badge.gearshape"),
+        SidebarEntry(id: "duplicate_file", title: String(localized: "重复文件清理"), icon: "square.on.square"),
+        SidebarEntry(id: "similar_photo", title: String(localized: "相似照片清理"), icon: "photo.on.rectangle.angled"),
+        SidebarEntry(id: "space_analyze", title: String(localized: "磁盘空间分析"), icon: "internaldrive"),
     ]
 
     private let systemEntries: [SidebarEntry] = [
-        SidebarEntry(id: "uninstaller", title: "应用卸载", icon: "trash"),
-        SidebarEntry(id: "startup", title: "开机启动项", icon: "power.circle"),
-        SidebarEntry(id: "privacy", title: "隐私设备守护", icon: "lock.shield"),
-        SidebarEntry(id: "network_speed", title: "网络测速", icon: "speedometer"),
+        SidebarEntry(id: "uninstaller", title: String(localized: "应用卸载"), icon: "trash"),
+        SidebarEntry(id: "startup", title: String(localized: "开机启动项"), icon: "power.circle"),
+        SidebarEntry(id: "privacy", title: String(localized: "隐私设备守护"), icon: "lock.shield"),
+        SidebarEntry(id: "network_speed", title: String(localized: "网络测速"), icon: "speedometer"),
     ]
 
     var body: some View {
@@ -37,7 +37,7 @@ struct AppSidebarView: View {
                     VStack(spacing: 3) {
                         sidebarRow(
                             id: "home",
-                            title: "概览",
+                            title: String(localized: "概览"),
                             icon: "house.fill",
                             tint: .accentColor,
                             isSelected: currentRouteID == "home"
@@ -47,7 +47,7 @@ struct AppSidebarView: View {
 
                         sidebarRow(
                             id: "smart_scan",
-                            title: "智能扫描",
+                            title: String(localized: "智能扫描"),
                             icon: "sparkle.magnifyingglass",
                             tint: .blue,
                             isSelected: currentRouteID == "smart_scan"
@@ -56,8 +56,8 @@ struct AppSidebarView: View {
                         }
                     }
 
-                    sidebarSection(title: "空间清理", entries: cleanEntries)
-                    sidebarSection(title: "系统优化", entries: systemEntries)
+                    sidebarSection(title: String(localized: "空间清理"), entries: cleanEntries)
+                    sidebarSection(title: String(localized: "系统优化"), entries: systemEntries)
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
@@ -68,7 +68,7 @@ struct AppSidebarView: View {
             VStack(spacing: 6) {
                 sidebarRow(
                     id: "settings",
-                    title: "设置与权限",
+                    title: String(localized: "设置与权限"),
                     icon: "gearshape.fill",
                     tint: .secondary,
                     isSelected: currentRouteID == "settings"

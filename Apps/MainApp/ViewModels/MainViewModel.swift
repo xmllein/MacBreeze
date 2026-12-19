@@ -34,9 +34,9 @@ enum MacHealthLevel {
 
     var badgeText: String {
         switch self {
-        case .optimal: return "空间充裕"
-        case .attention: return "建议整理"
-        case .warning: return "空间偏紧"
+        case .optimal: return String(localized: "空间充裕")
+        case .attention: return String(localized: "建议整理")
+        case .warning: return String(localized: "空间偏紧")
         }
     }
 }
@@ -60,11 +60,11 @@ struct MacQuickHealth: Equatable {
     var guidanceCopy: String {
         switch level {
         case .warning:
-            return "磁盘空间已使用 \(Int(diskUsedPercent.rounded()))%，建议立即扫描并清理可安全释放的系统与应用缓存。"
+            return String(localized: "磁盘空间已使用 \(Int(diskUsedPercent.rounded()))%，建议立即扫描并清理可安全释放的系统与应用缓存。")
         case .attention:
-            return "当前可用空间 \(ByteFormatter.formatBytes(diskAvailableBytes))，定期体检可清除浏览器与应用临时缓存，保持流畅。"
+            return String(localized: "当前可用空间 \(ByteFormatter.formatBytes(diskAvailableBytes))，定期体检可清除浏览器与应用临时缓存，保持流畅。")
         case .optimal:
-            return "当前可用空间 \(ByteFormatter.formatBytes(diskAvailableBytes))，状态良好。随时可以扫描一下隐藏的缓存与日志。"
+            return String(localized: "当前可用空间 \(ByteFormatter.formatBytes(diskAvailableBytes))，状态良好。随时可以扫描一下隐藏的缓存与日志。")
         }
     }
 }
@@ -103,14 +103,14 @@ final class MainViewModel: ObservableObject {
     @Published private(set) var isSmartScanRunning: Bool = false
 
     let registeredFeatures: [FeatureDescriptor] = [
-        FeatureDescriptor(id: "large_file", iconName: "folder.badge.gearshape", title: "大文件清理", subtitle: "找出占空间多的文件", stage: .ready),
-        FeatureDescriptor(id: "duplicate_file", iconName: "square.on.square", title: "重复文件清理", subtitle: "找出内容完全相同的文件", stage: .ready),
-        FeatureDescriptor(id: "similar_photo", iconName: "photo.on.rectangle.angled", title: "相似照片清理", subtitle: "找出连拍和相似的照片", stage: .ready),
-        FeatureDescriptor(id: "uninstaller", iconName: "trash", title: "应用卸载", subtitle: "连同残留文件一起移除应用", stage: .ready),
-        FeatureDescriptor(id: "privacy", iconName: "lock.shield", title: "隐私设备守护", subtitle: "摄像头、麦克风被使用时提醒", stage: .ready),
-        FeatureDescriptor(id: "startup", iconName: "power.circle", title: "开机启动项", subtitle: "关掉不需要的后台自启项", stage: .ready),
-        FeatureDescriptor(id: "space_analyze", iconName: "internaldrive", title: "磁盘空间分析", subtitle: "看看空间都用在了哪里", stage: .ready),
-        FeatureDescriptor(id: "network_speed", iconName: "speedometer", title: "网络测速", subtitle: "测试下载、上传速度和延迟", stage: .ready),
+        FeatureDescriptor(id: "large_file", iconName: "folder.badge.gearshape", title: String(localized: "大文件清理"), subtitle: String(localized: "找出占空间多的文件"), stage: .ready),
+        FeatureDescriptor(id: "duplicate_file", iconName: "square.on.square", title: String(localized: "重复文件清理"), subtitle: String(localized: "找出内容完全相同的文件"), stage: .ready),
+        FeatureDescriptor(id: "similar_photo", iconName: "photo.on.rectangle.angled", title: String(localized: "相似照片清理"), subtitle: String(localized: "找出连拍和相似的照片"), stage: .ready),
+        FeatureDescriptor(id: "uninstaller", iconName: "trash", title: String(localized: "应用卸载"), subtitle: String(localized: "连同残留文件一起移除应用"), stage: .ready),
+        FeatureDescriptor(id: "privacy", iconName: "lock.shield", title: String(localized: "隐私设备守护"), subtitle: String(localized: "摄像头、麦克风被使用时提醒"), stage: .ready),
+        FeatureDescriptor(id: "startup", iconName: "power.circle", title: String(localized: "开机启动项"), subtitle: String(localized: "关掉不需要的后台自启项"), stage: .ready),
+        FeatureDescriptor(id: "space_analyze", iconName: "internaldrive", title: String(localized: "磁盘空间分析"), subtitle: String(localized: "看看空间都用在了哪里"), stage: .ready),
+        FeatureDescriptor(id: "network_speed", iconName: "speedometer", title: String(localized: "网络测速"), subtitle: String(localized: "测试下载、上传速度和延迟"), stage: .ready),
     ]
 
     private enum LayoutKey {
@@ -179,7 +179,7 @@ final class MainViewModel: ObservableObject {
             return
         }
 
-        errorBanner = "未找到状态栏监控组件（MenuBarAgent），请先通过构建脚本打包或运行 make run-agent。"
+        errorBanner = String(localized: "未找到状态栏监控组件（MenuBarAgent），请先通过构建脚本打包或运行 make run-agent。")
     }
 
     var selectedBytes: UInt64 {
@@ -276,7 +276,7 @@ final class MainViewModel: ObservableObject {
         progressFraction = 0
         completedRulesCount = 0
         totalRulesCount = 0
-        currentScanPath = "正在加载清理规则库..."
+        currentScanPath = String(localized: "正在加载清理规则库...")
         errorBanner = nil
         screen = .scanning
         isSmartScanRunning = true
@@ -293,7 +293,7 @@ final class MainViewModel: ObservableObject {
             do {
                 allRules = try RuleLoader.loadDefaultRules()
             } catch {
-                self.errorBanner = "规则库加载失败：\(error.localizedDescription)"
+                self.errorBanner = String(localized: "规则库加载失败：\(error.localizedDescription)")
                 if case .scanning = self.screen {
                     self.screen = .home
                 }

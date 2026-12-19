@@ -10,12 +10,12 @@ public enum SpeedTestPhase: Equatable, Sendable {
 
     public var title: String {
         switch self {
-        case .idle: return "准备就绪"
-        case .pinging: return "测试延迟与抖动..."
-        case .downloading: return "测试下载速度..."
-        case .uploading: return "测试上传速度..."
-        case .completed: return "测速完成"
-        case .failed: return "测速失败"
+        case .idle: return String(localized: "准备就绪")
+        case .pinging: return String(localized: "测试延迟与抖动...")
+        case .downloading: return String(localized: "测试下载速度...")
+        case .uploading: return String(localized: "测试上传速度...")
+        case .completed: return String(localized: "测速完成")
+        case .failed: return String(localized: "测速失败")
         }
     }
 
@@ -33,12 +33,23 @@ public enum NetworkQualityGrade: String, Sendable, Equatable, Codable {
     case fair = "一般"
     case poor = "偏慢"
 
+    /// The grade shown in the interface, in the user's language. The raw value stays Chinese
+    /// because saved test history stores it.
+    public var title: String {
+        switch self {
+        case .excellent: return String(localized: "极速")
+        case .good: return String(localized: "流畅")
+        case .fair: return String(localized: "一般")
+        case .poor: return String(localized: "偏慢")
+        }
+    }
+
     public var summary: String {
         switch self {
-        case .excellent: return "适合 4K 串流、大型文件下载与低延迟视频会议"
-        case .good: return "日常高清视频、在线会议与云端同步流畅无阻"
-        case .fair: return "满足常规网页浏览与标清视频播放"
-        case .poor: return "网络带宽较低或延迟较高，建议检查 Wi-Fi 或路由器"
+        case .excellent: return String(localized: "适合 4K 串流、大型文件下载与低延迟视频会议")
+        case .good: return String(localized: "日常高清视频、在线会议与云端同步流畅无阻")
+        case .fair: return String(localized: "满足常规网页浏览与标清视频播放")
+        case .poor: return String(localized: "网络带宽较低或延迟较高，建议检查 Wi-Fi 或路由器")
         }
     }
 

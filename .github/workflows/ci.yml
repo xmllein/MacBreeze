@@ -30,6 +30,9 @@ jobs:
             python3 -m json.tool "$file" > /dev/null || { echo "::error file=$file::invalid JSON"; exit 1; }
           done
 
+      - name: Validate interface string tables
+        run: ./scripts/check-strings.sh
+
       - name: Build
         run: |
           set -o pipefail

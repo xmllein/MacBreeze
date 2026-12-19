@@ -48,12 +48,12 @@ final class NetworkSpeedTestViewModel: ObservableObject {
         else { return }
         let pingText = progress.pingMs.map { String(format: "%.0f ms", $0) } ?? "--"
         let jitterText = progress.jitterMs.map { String(format: "%.1f ms", $0) } ?? "--"
-        let gradeText = progress.qualityGrade?.rawValue ?? ""
-        let summary = "MacBreeze 网络测速结果（\(gradeText)）\n下载：\(SpeedTestProgress.formatMbps(dl)) (\(SpeedTestProgress.formatMBPerSec(fromMbps: dl)))\n上传：\(SpeedTestProgress.formatMbps(ul)) (\(SpeedTestProgress.formatMBPerSec(fromMbps: ul)))\n延迟：\(pingText) · 抖动：\(jitterText)\n节点：\(progress.serverName)"
+        let gradeText = progress.qualityGrade?.title ?? ""
+        let summary = String(localized: "MacBreeze 网络测速结果（\(gradeText)）\n下载：\(SpeedTestProgress.formatMbps(dl)) (\(SpeedTestProgress.formatMBPerSec(fromMbps: dl)))\n上传：\(SpeedTestProgress.formatMbps(ul)) (\(SpeedTestProgress.formatMBPerSec(fromMbps: ul)))\n延迟：\(pingText) · 抖动：\(jitterText)\n节点：\(progress.serverName)")
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(summary, forType: .string)
-        bannerMessage = "测速结果已复制到剪贴板"
+        bannerMessage = String(localized: "测速结果已复制到剪贴板")
     }
 
     func clearHistory() {
@@ -67,7 +67,7 @@ struct NetworkSpeedTestView: View {
 
     private static let historyDateFormatter: DateFormatter = {
         let df = DateFormatter()
-        df.dateFormat = "MM-dd HH:mm"
+        df.setLocalizedDateFormatFromTemplate("MMddjjmm")
         return df
     }()
 
@@ -97,7 +97,7 @@ struct NetworkSpeedTestView: View {
                                 Text(viewModel.progress.phase.title)
                                     .font(.app(.title, weight: .semibold, design: .rounded))
                                 if let grade = viewModel.progress.qualityGrade, viewModel.progress.phase == .completed {
-                                    ApplePillBadge(text: grade.rawValue, tint: gradeTint(grade))
+                                    ApplePillBadge(text: grade.title, tint: gradeTint(grade))
                                 }
                             }
 
@@ -175,39 +175,39 @@ struct NetworkSpeedTestView: View {
                         metricCard(
                             icon: "arrow.down.circle.fill",
                             tint: .green,
-                            title: "下载速度",
+                            title: String(localized: "下载速度"),
                             value: viewModel.progress.downloadMbps.map(SpeedTestProgress.formatMbps) ?? "--",
                             subtitle: viewModel.progress.downloadMbps.map {
                                 let peak = viewModel.progress.peakDownloadMbps ?? $0
-                                return "\(SpeedTestProgress.formatMBPerSec(fromMbps: $0)) · 峰值 \(SpeedTestProgress.formatMbps(peak))"
-                            } ?? "等待测量"
+                                return String(localized: "\(SpeedTestProgress.formatMBPerSec(fromMbps: $0)) · 峰值 \(SpeedTestProgress.formatMbps(peak))")
+                            } ?? String(localized: "等待测量")
                         )
 
                         metricCard(
                             icon: "arrow.up.circle.fill",
                             tint: .blue,
-                            title: "上传速度",
+                            title: String(localized: "上传速度"),
                             value: viewModel.progress.uploadMbps.map(SpeedTestProgress.formatMbps) ?? "--",
                             subtitle: viewModel.progress.uploadMbps.map {
                                 let peak = viewModel.progress.peakUploadMbps ?? $0
-                                return "\(SpeedTestProgress.formatMBPerSec(fromMbps: $0)) · 峰值 \(SpeedTestProgress.formatMbps(peak))"
-                            } ?? "等待测量"
+                                return String(localized: "\(SpeedTestProgress.formatMBPerSec(fromMbps: $0)) · 峰值 \(SpeedTestProgress.formatMbps(peak))")
+                            } ?? String(localized: "等待测量")
                         )
 
                         metricCard(
                             icon: "timer",
                             tint: .orange,
-                            title: "延迟 (Ping)",
+                            title: String(localized: "延迟 (Ping)"),
                             value: viewModel.progress.pingMs.map { String(format: "%.0f ms", $0) } ?? "--",
-                            subtitle: "HTTPS 往返耗时"
+                            subtitle: String(localized: "HTTPS 往返耗时")
                         )
 
                         metricCard(
                             icon: "waveform.path.ecg",
                             tint: .purple,
-                            title: "抖动 (Jitter)",
+                            title: String(localized: "抖动 (Jitter)"),
                             value: viewModel.progress.jitterMs.map { String(format: "%.1f ms", $0) } ?? "--",
-                            subtitle: "连接稳定性指标"
+                            subtitle: String(localized: "连接稳定性指标")
                         )
                     }
                     .padding(.horizontal, 22)
@@ -252,8 +252,8 @@ struct NetworkSpeedTestView: View {
 
     private var topHeader: some View {
         ModuleHeaderView(
-            title: "网络测速",
-            subtitle: "测量下载、上传速度和网络延迟"
+            title: String(localized: "网络测速"),
+            subtitle: String(localized: "测量下载、上传速度和网络延迟")
         )
     }
 
@@ -262,7 +262,7 @@ struct NetworkSpeedTestView: View {
             HStack {
                 Text("历史测速记录")
                     .font(.app(.body, weight: .semibold))
-                ApplePillBadge(text: "\(viewModel.history.count) 条", tint: .secondary)
+                ApplePillBadge(text: String(localized: "\(viewModel.history.count) 条"), tint: .secondary)
                 Spacer()
                 if !viewModel.history.isEmpty {
                     Button("清空记录") {
@@ -295,7 +295,7 @@ struct NetworkSpeedTestView: View {
                                 .foregroundColor(.secondary)
                                 .frame(width: 82, alignment: .leading)
 
-                            ApplePillBadge(text: rec.grade.rawValue, tint: gradeTint(rec.grade))
+                            ApplePillBadge(text: rec.grade.title, tint: gradeTint(rec.grade))
 
                             HStack(spacing: 4) {
                                 Image(systemName: "arrow.down")
@@ -484,17 +484,17 @@ struct NetworkSpeedTestView: View {
     private var statusSubtitle: String {
         switch viewModel.progress.phase {
         case .idle:
-            return "点击「开始测速」测试当前 Mac 的实际网络下行/上行吞吐与往返延迟。"
+            return String(localized: "点击「开始测速」测试当前 Mac 的实际网络下行/上行吞吐与往返延迟。")
         case .pinging:
-            return "正在向测速边缘节点发送多轮探测包以计算延迟与抖动..."
+            return String(localized: "正在向测速边缘节点发送多轮探测包以计算延迟与抖动...")
         case .downloading:
-            return "正在流式拉取测试负载，实时采样下载带宽峰值与均值..."
+            return String(localized: "正在流式拉取测试负载，实时采样下载带宽峰值与均值...")
         case .uploading:
-            return "正在上传测试数据包，实时计算上行吞吐速率..."
+            return String(localized: "正在上传测试数据包，实时计算上行吞吐速率...")
         case .completed:
-            return viewModel.progress.qualityGrade?.summary ?? "测速已完成。"
+            return viewModel.progress.qualityGrade?.summary ?? String(localized: "测速已完成。")
         case .failed(let reason):
-            return "测速遇到网络问题：\(reason)"
+            return String(localized: "测速遇到网络问题：\(reason)")
         }
     }
 

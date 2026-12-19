@@ -94,7 +94,7 @@ final class SpaceAnalyzerViewModel: ObservableObject {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "分析此目录"
+        panel.prompt = String(localized: "分析此目录")
         if panel.runModal() == .OK, let url = panel.url {
             startScan(path: url.path)
         }
@@ -114,7 +114,7 @@ final class SpaceAnalyzerViewModel: ObservableObject {
                     self.isTrashing = false
                     self.pruneNodeInMemory(atPath: targetPath)
                     self.bannerKind = .success
-                    let message = "已将「\(targetName)」移至废纸篓（\(ByteFormatter.formatBytes(targetSize))），空间分布已实时更新"
+                    let message = String(localized: "已将「\(targetName)」移至废纸篓（\(ByteFormatter.formatBytes(targetSize))），空间分布已实时更新")
                     self.trashUndo = TrashUndoOffer.make(items: trashed.map { [$0] } ?? [], message: message)
                     self.bannerMessage = message
                 }
@@ -123,7 +123,7 @@ final class SpaceAnalyzerViewModel: ObservableObject {
                     guard let self else { return }
                     self.isTrashing = false
                     self.bannerKind = .error
-                    self.bannerMessage = "操作失败：\(error.localizedDescription)"
+                    self.bannerMessage = String(localized: "操作失败：\(error.localizedDescription)")
                 }
             }
         }
@@ -140,7 +140,7 @@ final class SpaceAnalyzerViewModel: ObservableObject {
                 guard let self else { return }
                 self.trashUndo = nil
                 self.isRestoring = false
-                let banner = TrashUndoOffer.restoreBanner(result, note: "重新扫描后会再计入空间分布")
+                let banner = TrashUndoOffer.restoreBanner(result, note: String(localized: "重新扫描后会再计入空间分布"))
                 self.bannerKind = banner.kind
                 self.bannerMessage = banner.message
             }
@@ -215,10 +215,10 @@ struct SpaceAnalyzerView: View {
             } else if !viewModel.hasStarted {
                 ScanStartView(
                     icon: "internaldrive",
-                    title: "看看空间都用在了哪里",
-                    detail: "统计文件夹的占用大小，可以逐层打开查看。也可以用上方的按钮换成下载、资源库或其他文件夹。",
+                    title: String(localized: "看看空间都用在了哪里"),
+                    detail: String(localized: "统计文件夹的占用大小，可以逐层打开查看。也可以用上方的按钮换成下载、资源库或其他文件夹。"),
                     folders: [rootFolderLabel],
-                    startTitle: "开始分析",
+                    startTitle: String(localized: "开始分析"),
                     onStart: { viewModel.startScan() },
                     onChooseFolder: { viewModel.chooseCustomFolder() }
                 )
@@ -253,7 +253,7 @@ struct SpaceAnalyzerView: View {
     private var rootFolderLabel: String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         if viewModel.rootPath == home {
-            return "个人文件夹（含桌面、文稿、下载等）"
+            return String(localized: "个人文件夹（含桌面、文稿、下载等）")
         }
         return (viewModel.rootPath as NSString).lastPathComponent
     }
@@ -261,12 +261,12 @@ struct SpaceAnalyzerView: View {
     private var topHeader: some View {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return ModuleHeaderView(
-            title: "磁盘空间分析",
-            subtitle: "看看每个文件夹占了多少空间，逐层找到占用大的地方"
+            title: String(localized: "磁盘空间分析"),
+            subtitle: String(localized: "看看每个文件夹占了多少空间，逐层找到占用大的地方")
         ) {
-            quickDirChip("主目录", path: home)
-            quickDirChip("下载", path: home + "/Downloads")
-            quickDirChip("资源库", path: home + "/Library")
+            quickDirChip(String(localized: "主目录"), path: home)
+            quickDirChip(String(localized: "下载"), path: home + "/Downloads")
+            quickDirChip(String(localized: "资源库"), path: home + "/Library")
 
             Button {
                 viewModel.chooseCustomFolder()

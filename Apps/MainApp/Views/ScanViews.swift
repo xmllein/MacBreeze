@@ -40,8 +40,8 @@ struct ScanResultView: View {
 
     private var topNavigationBar: some View {
         ModuleHeaderView(
-            title: "智能扫描",
-            subtitle: isScanning ? "正在查找可以清理的缓存和日志" : "勾选要清理的项目，确认后删除"
+            title: String(localized: "智能扫描"),
+            subtitle: isScanning ? String(localized: "正在查找可以清理的缓存和日志") : String(localized: "勾选要清理的项目，确认后删除")
         ) {
             GuidedStepHeader(currentStep: isScanning ? 1 : 2)
 
@@ -72,7 +72,7 @@ struct ScanResultView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(isScanning ? "正在智能扫描你的 Mac" : (viewModel.totalFoundBytes > 0 ? "发现可释放空间" : "你的 Mac 非常干净"))
+                        Text(isScanning ? String(localized: "正在智能扫描你的 Mac") : (viewModel.totalFoundBytes > 0 ? String(localized: "发现可释放空间") : String(localized: "你的 Mac 非常干净")))
                             .font(.app(.headline, weight: .semibold, design: .rounded))
                             .foregroundColor(.primary)
 
@@ -84,7 +84,7 @@ struct ScanResultView: View {
                             .foregroundStyle(viewModel.totalFoundBytes > 0 ? ApplePalette.primaryGradient : ApplePalette.mintGradient)
 
                         if let scoped = viewModel.activeScanCategory {
-                            ApplePillBadge(text: "专项 · \(scoped.displayName)", tint: .blue)
+                            ApplePillBadge(text: String(localized: "专项 · \(scoped.displayName)"), tint: .blue)
                         }
                     }
 
@@ -116,9 +116,9 @@ struct ScanResultView: View {
                 if !isScanning && viewModel.cleanableCount > 0 {
                     HStack(spacing: 6) {
                         // Selection is frozen while a clean works through it.
-                        presetButton(title: "智能推荐", icon: "wand.and.stars", action: { viewModel.selectRecommended() })
-                        presetButton(title: "全选", icon: "checkmark.circle", action: { viewModel.selectAllCleanable() })
-                        presetButton(title: "取消选择", icon: "circle", action: { viewModel.deselectAll() })
+                        presetButton(title: String(localized: "智能推荐"), icon: "wand.and.stars", action: { viewModel.selectRecommended() })
+                        presetButton(title: String(localized: "全选"), icon: "checkmark.circle", action: { viewModel.selectAllCleanable() })
+                        presetButton(title: String(localized: "取消选择"), icon: "circle", action: { viewModel.deselectAll() })
                     }
                     .disabled(viewModel.isCleaning)
                 }
@@ -312,7 +312,7 @@ struct ScanResultView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 7) {
-                        Text(item.rule.name)
+                        Text(item.rule.displayName)
                             .font(.app(.callout, weight: .medium))
                             .foregroundColor(item.totalBytes == 0 ? .secondary : .primary)
 
@@ -330,11 +330,11 @@ struct ScanResultView: View {
                         }
                         let keptCount = viewModel.excludedCount(forRule: item.id)
                         if keptCount > 0 {
-                            ApplePillBadge(text: "已保留 \(keptCount) 项", tint: .blue)
+                            ApplePillBadge(text: String(localized: "已保留 \(keptCount) 项"), tint: .blue)
                         }
                     }
 
-                    Text(item.rule.description)
+                    Text(item.rule.displayDescription)
                         .font(.app(.caption))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
@@ -487,7 +487,7 @@ struct ScanResultView: View {
                             .foregroundColor(.primary)
 
                         if viewModel.cautiousSelectedCount > 0 {
-                            ApplePillBadge(text: "含 \(viewModel.cautiousSelectedCount) 项谨慎清理", tint: .orange)
+                            ApplePillBadge(text: String(localized: "含 \(viewModel.cautiousSelectedCount) 项谨慎清理"), tint: .orange)
                         }
                     }
                 } else {
@@ -571,11 +571,11 @@ struct ScanResultView: View {
         let status: String
         switch progress?.phase {
         case .removing?:
-            status = "正在删除 \(progress?.completed ?? 0) / \(progress?.total ?? 0) 项 · 已释放 \(ByteFormatter.formatBytes(progress?.freedBytes ?? 0))"
+            status = String(localized: "正在删除 \(progress?.completed ?? 0) / \(progress?.total ?? 0) 项 · 已释放 \(ByteFormatter.formatBytes(progress?.freedBytes ?? 0))")
         case .removingSystemItems?:
-            status = "正在由特权助手删除系统级项目…"
+            status = String(localized: "正在由特权助手删除系统级项目…")
         case .preparing?, nil:
-            status = "正在列出要删除的项目…"
+            status = String(localized: "正在列出要删除的项目…")
         }
         return VStack(alignment: .leading, spacing: 5) {
             Text(status)
@@ -615,22 +615,22 @@ struct ScanResultView: View {
 
     private var cleanConfirmTitle: String {
         viewModel.cautiousSelectedCount > 0
-            ? "确认清理所选项目？其中 \(viewModel.cautiousSelectedCount) 项为「谨慎清理」"
-            : "确认清理所选项目？"
+            ? String(localized: "确认清理所选项目？其中 \(viewModel.cautiousSelectedCount) 项为「谨慎清理」")
+            : String(localized: "确认清理所选项目？")
     }
 
     /// Smart Scan removes caches and logs directly instead of moving them to the Trash, so the
     /// confirmation has to say so plainly before anything is deleted.
     private var cleanConfirmMessage: String {
         var lines = [
-            "将删除 \(viewModel.selectedCount) 项缓存与日志，共 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。",
-            "这些文件会被直接删除，不会进入废纸篓，删除后无法恢复。",
+            String(localized: "将删除 \(viewModel.selectedCount) 项缓存与日志，共 \(ByteFormatter.formatBytes(viewModel.selectedBytes))。"),
+            String(localized: "这些文件会被直接删除，不会进入废纸篓，删除后无法恢复。"),
         ]
         if viewModel.excludedTotalCount > 0 {
-            lines.append("你选择保留的 \(viewModel.excludedTotalCount) 项不会删除。")
+            lines.append(String(localized: "你选择保留的 \(viewModel.excludedTotalCount) 项不会删除。"))
         }
         if viewModel.cautiousSelectedCount > 0 {
-            lines.append("「谨慎清理」项可能包含登录状态、离线数据或下载缓存，相关应用可能需要重新登录或重新下载。")
+            lines.append(String(localized: "「谨慎清理」项可能包含登录状态、离线数据或下载缓存，相关应用可能需要重新登录或重新下载。"))
         }
         return lines.joined(separator: "\n\n")
     }
@@ -650,9 +650,9 @@ struct ScanResultView: View {
 
     private func subtitleForCategory(_ cat: JunkCategory) -> String {
         switch cat {
-        case .system: return "系统日志、崩溃报告与临时缓存"
-        case .application: return "常用桌面软件与开发工具缓存"
-        case .browser: return "浏览器网页缓存与临时媒体数据"
+        case .system: return String(localized: "系统日志、崩溃报告与临时缓存")
+        case .application: return String(localized: "常用桌面软件与开发工具缓存")
+        case .browser: return String(localized: "浏览器网页缓存与临时媒体数据")
         }
     }
 
@@ -689,35 +689,35 @@ struct CleanCompleteView: View {
 
     private var headline: String {
         if summary.wasCancelled {
-            return freedNothing ? "清理已停止，没有删除文件" : "清理已停止"
+            return freedNothing ? String(localized: "清理已停止，没有删除文件") : String(localized: "清理已停止")
         }
         if freedNothing {
-            return hasIssues || summary.skippedCount > 0 ? "没有删除任何文件" : "没有需要删除的文件"
+            return hasIssues || summary.skippedCount > 0 ? String(localized: "没有删除任何文件") : String(localized: "没有需要删除的文件")
         }
-        return hasIssues || summary.skippedCount > 0 ? "已释放部分空间" : "空间已释放"
+        return hasIssues || summary.skippedCount > 0 ? String(localized: "已释放部分空间") : String(localized: "空间已释放")
     }
 
     private var footnote: String {
         if summary.wasCancelled {
-            let rest = summary.notAttemptedCount > 0 ? "剩下的 \(summary.notAttemptedCount) 项没有处理，" : ""
+            let rest = summary.notAttemptedCount > 0 ? String(localized: "剩下的 \(summary.notAttemptedCount) 项没有处理，") : ""
             return freedNothing
-                ? "\(rest)可以重新扫描后再清理。"
-                : "已经删除的文件无法恢复；\(rest)可以重新扫描后再清理。"
+                ? String(localized: "\(rest)可以重新扫描后再清理。")
+                : String(localized: "已经删除的文件无法恢复；\(rest)可以重新扫描后再清理。")
         }
         if freedNothing {
             if hasIssues {
-                return "所选项目都没能删除，原因见下方。"
+                return String(localized: "所选项目都没能删除，原因见下方。")
             }
             return summary.skippedCount > 0
-                ? "所选项目位于受保护的位置，已按安全规则跳过。"
-                : "所选项目在清理前已经不存在了。"
+                ? String(localized: "所选项目位于受保护的位置，已按安全规则跳过。")
+                : String(localized: "所选项目在清理前已经不存在了。")
         }
-        return "只删除了你勾选的缓存与日志，其他文件没有改动。"
+        return String(localized: "只删除了你勾选的缓存与日志，其他文件没有改动。")
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            ModuleHeaderView(title: "智能扫描", subtitle: summary.wasCancelled ? "清理已停止" : "清理结果") {
+            ModuleHeaderView(title: String(localized: "智能扫描"), subtitle: summary.wasCancelled ? String(localized: "清理已停止") : String(localized: "清理结果")) {
                 GuidedStepHeader(currentStep: 3)
             }
 
@@ -765,9 +765,9 @@ struct CleanCompleteView: View {
 
                         // 3 balanced summary stat cards
                         HStack(spacing: 12) {
-                            summaryStatCard(title: "释放空间", value: ByteFormatter.formatBytes(summary.freedBytes), tint: .green)
-                            summaryStatCard(title: "已删除", value: "\(summary.removedCount) 项", tint: .blue)
-                            summaryStatCard(title: "未删除", value: "\(summary.skippedCount) 项", tint: summary.skippedCount > 0 ? .orange : .secondary)
+                            summaryStatCard(title: String(localized: "释放空间"), value: ByteFormatter.formatBytes(summary.freedBytes), tint: .green)
+                            summaryStatCard(title: String(localized: "已删除"), value: String(localized: "\(summary.removedCount) 项"), tint: .blue)
+                            summaryStatCard(title: String(localized: "未删除"), value: String(localized: "\(summary.skippedCount) 项"), tint: summary.skippedCount > 0 ? .orange : .secondary)
                         }
                         .frame(maxWidth: 480)
                         .padding(.top, 4)
@@ -775,9 +775,9 @@ struct CleanCompleteView: View {
                         if summary.privilegedUnavailable {
                             issueCard(
                                 icon: "lock.shield.fill",
-                                title: "系统级项目未清理",
-                                detail: "清理系统缓存与诊断日志需要特权助手。在「设置与权限」里安装并允许后再试。",
-                                actionTitle: "打开设置",
+                                title: String(localized: "系统级项目未清理"),
+                                detail: String(localized: "清理系统缓存与诊断日志需要特权助手。在「设置与权限」里安装并允许后再试。"),
+                                actionTitle: String(localized: "打开设置"),
                                 action: onOpenSettings
                             )
                         }
@@ -786,9 +786,9 @@ struct CleanCompleteView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 issueCard(
                                     icon: "doc.badge.ellipsis",
-                                    title: "\(summary.failedPaths.count) 个文件没能删除",
-                                    detail: "这些文件可能正被应用使用，或需要「完全磁盘访问权限」。可以关闭相关应用后重新扫描。",
-                                    actionTitle: showFailedPaths ? "收起明细" : "查看明细",
+                                    title: String(localized: "\(summary.failedPaths.count) 个文件没能删除"),
+                                    detail: String(localized: "这些文件可能正被应用使用，或需要「完全磁盘访问权限」。可以关闭相关应用后重新扫描。"),
+                                    actionTitle: showFailedPaths ? String(localized: "收起明细") : String(localized: "查看明细"),
                                     action: { withAnimation(.easeInOut(duration: 0.16)) { showFailedPaths.toggle() } }
                                 )
 

@@ -7,9 +7,9 @@ public enum StartupScope: String, Sendable, CaseIterable, Hashable {
 
     public var displayName: String {
         switch self {
-        case .userLaunchAgent: return "用户启动代理"
-        case .systemLaunchAgent: return "全局启动代理"
-        case .systemLaunchDaemon: return "系统守护进程"
+        case .userLaunchAgent: return String(localized: "用户启动代理")
+        case .systemLaunchAgent: return String(localized: "全局启动代理")
+        case .systemLaunchDaemon: return String(localized: "系统守护进程")
         }
     }
 

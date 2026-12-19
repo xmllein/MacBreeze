@@ -45,7 +45,7 @@ final class SimilarPhotoViewModel: ObservableObject {
         if let custom = customRootPath {
             return (custom as NSString).lastPathComponent
         }
-        return "照片/桌面/下载"
+        return String(localized: "照片/桌面/下载")
     }
 
     func pickCustomFolder() {
@@ -53,7 +53,7 @@ final class SimilarPhotoViewModel: ObservableObject {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "选择照片目录"
+        panel.prompt = String(localized: "选择照片目录")
         if panel.runModal() == .OK, let url = panel.url {
             customRootPath = url.path
             startScan()
@@ -69,7 +69,7 @@ final class SimilarPhotoViewModel: ObservableObject {
         scanTask?.cancel()
         hasStarted = true
         isScanning = true
-        currentScanPath = "正在扫描照片并计算离线感知哈希..."
+        currentScanPath = String(localized: "正在扫描照片并计算离线感知哈希...")
         scannedPhotos = 0
         totalCandidates = 0
         wasCancelled = false
@@ -107,7 +107,7 @@ final class SimilarPhotoViewModel: ObservableObject {
         else { return }
         if isLastKept(groupID: groupID, photoID: photoID) {
             bannerKind = .warning
-            bannerMessage = "每组相似照片至少要保留一张，请先把另一张改为保留再标记这一张。"
+            bannerMessage = String(localized: "每组相似照片至少要保留一张，请先把另一张改为保留再标记这一张。")
             return
         }
         groups[gIdx].photos[pIdx].isSelected.toggle()
@@ -160,10 +160,10 @@ final class SimilarPhotoViewModel: ObservableObject {
                 let message: String
                 if summary.failedPaths.isEmpty {
                     self.bannerKind = .success
-                    message = "已将 \(summary.removedCount) 张相似照片移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))"
+                    message = String(localized: "已将 \(summary.removedCount) 张相似照片移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))")
                 } else {
                     self.bannerKind = .warning
-                    message = "已移至废纸篓 \(summary.removedCount) 张照片，另有 \(summary.failedPaths.count) 张因权限受限未能移除"
+                    message = String(localized: "已移至废纸篓 \(summary.removedCount) 张照片，另有 \(summary.failedPaths.count) 张因权限受限未能移除")
                 }
                 self.trashUndo = TrashUndoOffer.make(items: summary.trashedItems, message: message)
                 self.bannerMessage = message
@@ -208,7 +208,7 @@ final class SimilarPhotoViewModel: ObservableObject {
                 self.groupsBeforeTrash = []
                 self.trashUndo = nil
                 self.isRestoring = false
-                let banner = TrashUndoOffer.restoreBanner(result, note: "已重新列出")
+                let banner = TrashUndoOffer.restoreBanner(result, note: String(localized: "已重新列出"))
                 self.bannerKind = banner.kind
                 self.bannerMessage = banner.message
             }
@@ -255,9 +255,9 @@ struct SimilarPhotoView: View {
             } else if !viewModel.hasStarted {
                 ScanStartView(
                     icon: "photo.on.rectangle.angled",
-                    title: "查找连拍和相似的照片",
-                    detail: "在本机比对照片画面，把相似的照片归为一组，并推荐最清晰的一张保留。每组至少保留一张，选中的照片会移到废纸篓，可以恢复。\n\n只比对文件夹里的图片文件，不包括「照片」App 图库里的照片：那些照片请在「照片」App 里整理。",
-                    folders: ["图片", "桌面", "下载"],
+                    title: String(localized: "查找连拍和相似的照片"),
+                    detail: String(localized: "在本机比对照片画面，把相似的照片归为一组，并推荐最清晰的一张保留。每组至少保留一张，选中的照片会移到废纸篓，可以恢复。\n\n只比对文件夹里的图片文件，不包括「照片」App 图库里的照片：那些照片请在「照片」App 里整理。"),
+                    folders: [String(localized: "图片"), String(localized: "桌面"), String(localized: "下载")],
                     onStart: { viewModel.startScan() },
                     onChooseFolder: { viewModel.pickCustomFolder() }
                 )
@@ -293,8 +293,8 @@ struct SimilarPhotoView: View {
 
     private var topHeader: some View {
         ModuleHeaderView(
-            title: "相似照片清理",
-            subtitle: "找出连拍和相似的照片，推荐保留最清晰的一张"
+            title: String(localized: "相似照片清理"),
+            subtitle: String(localized: "找出连拍和相似的照片，推荐保留最清晰的一张")
         ) {
             Button {
                 viewModel.pickCustomFolder()
@@ -443,7 +443,7 @@ struct SimilarPhotoView: View {
                     .foregroundColor(.purple)
                 Text("\(group.photos.count) 张相似照片")
                     .font(.app(.callout, weight: .semibold))
-                ApplePillBadge(text: "相似度 \(group.similarityPercent)%", tint: .purple)
+                ApplePillBadge(text: String(localized: "相似度 \(group.similarityPercent)%"), tint: .purple)
                 Spacer()
                 Text("可释放 \(ByteFormatter.formatBytes(group.reclaimableBytes))")
                     .font(.app(.caption, weight: .medium, design: .rounded))
@@ -643,7 +643,6 @@ private struct PhotoGroupCompareSheet: View {
         let df = DateFormatter()
         df.dateStyle = .short
         df.timeStyle = .medium
-        df.locale = Locale(identifier: "zh_CN")
         return df
     }()
 
@@ -664,8 +663,8 @@ private struct PhotoGroupCompareSheet: View {
                         .foregroundColor(.purple)
                     Text("相似照片并排对比")
                         .font(.app(.headline, weight: .semibold))
-                    ApplePillBadge(text: "相似度 \(group.similarityPercent)%", tint: .purple)
-                    ApplePillBadge(text: "共 \(group.photos.count) 张", tint: .secondary)
+                    ApplePillBadge(text: String(localized: "相似度 \(group.similarityPercent)%"), tint: .purple)
+                    ApplePillBadge(text: String(localized: "共 \(group.photos.count) 张"), tint: .secondary)
                     Spacer()
                     Button("完成") {
                         onClose()
@@ -683,7 +682,7 @@ private struct PhotoGroupCompareSheet: View {
                 HStack(spacing: 14) {
                     if let leftPhoto {
                         comparePane(
-                            roleLabel: "基准参考",
+                            roleLabel: String(localized: "基准参考"),
                             photo: leftPhoto,
                             peer: rightPhoto,
                             groupID: group.id
@@ -691,7 +690,7 @@ private struct PhotoGroupCompareSheet: View {
                     }
                     if let rightPhoto {
                         comparePane(
-                            roleLabel: "对比照片",
+                            roleLabel: String(localized: "对比照片"),
                             photo: rightPhoto,
                             peer: leftPhoto,
                             groupID: group.id
@@ -739,7 +738,7 @@ private struct PhotoGroupCompareSheet: View {
                                         )
                                 )
 
-                                Text(isLeft ? "基准" : (isRight ? "对比中" : photo.fileName))
+                                Text(isLeft ? String(localized: "基准") : (isRight ? String(localized: "对比中") : photo.fileName))
                                     .font(.system(size: 9.5, weight: (isLeft || isRight) ? .semibold : .regular))
                                     .foregroundColor(isRight ? .accentColor : (isLeft ? .green : .secondary))
                                     .lineLimit(1)
@@ -824,15 +823,15 @@ private struct PhotoGroupCompareSheet: View {
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                ApplePillBadge(text: roleLabel, tint: roleLabel == "基准参考" ? .green : .blue)
+                ApplePillBadge(text: roleLabel, tint: roleLabel == String(localized: "基准参考") ? .green : .blue)
                 if photo.isRecommendedKeep {
-                    ApplePillBadge(text: "智能推荐保留", tint: .green)
+                    ApplePillBadge(text: String(localized: "智能推荐保留"), tint: .green)
                 }
                 if isSharperThanPeer {
-                    ApplePillBadge(text: "更清晰", tint: .teal)
+                    ApplePillBadge(text: String(localized: "更清晰"), tint: .teal)
                 }
                 if isHigherResThanPeer {
-                    ApplePillBadge(text: "更高分辨率", tint: .indigo)
+                    ApplePillBadge(text: String(localized: "更高分辨率"), tint: .indigo)
                 }
                 Spacer()
                 Button {
@@ -881,7 +880,7 @@ private struct PhotoGroupCompareSheet: View {
                 HStack(spacing: 10) {
                     Label(photo.resolutionText, systemImage: "aspectratio")
                     Label(ByteFormatter.formatBytes(photo.sizeBytes), systemImage: "internaldrive")
-                    Label(String(format: "清晰度 %.0f", photo.sharpnessScore), systemImage: "sparkles")
+                    Label(String(localized: "清晰度 \(Int(photo.sharpnessScore.rounded()))"), systemImage: "sparkles")
                 }
                 .font(.app(.caption2, design: .rounded))
                 .monospacedDigit()
@@ -900,8 +899,8 @@ private struct PhotoGroupCompareSheet: View {
                         .font(.app(.callout))
                     Text(
                         photo.isSelected
-                            ? "已标记移至废纸篓（点击改为保留）"
-                            : (isLastKept ? "本组仅剩这一张保留，不能移除" : "当前保留（点击标记移至废纸篓）")
+                            ? String(localized: "已标记移至废纸篓（点击改为保留）")
+                            : (isLastKept ? String(localized: "本组仅剩这一张保留，不能移除") : String(localized: "当前保留（点击标记移至废纸篓）"))
                     )
                     .font(.app(.body, weight: .semibold))
                 }

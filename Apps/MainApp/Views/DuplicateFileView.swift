@@ -65,7 +65,7 @@ final class DuplicateFileViewModel: ObservableObject {
         if let custom = customRootPath {
             return (custom as NSString).lastPathComponent
         }
-        return "常用用户目录"
+        return String(localized: "常用用户目录")
     }
 
     func pickCustomFolder() {
@@ -73,7 +73,7 @@ final class DuplicateFileViewModel: ObservableObject {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "选择扫描目录"
+        panel.prompt = String(localized: "选择扫描目录")
         if panel.runModal() == .OK, let url = panel.url {
             customRootPath = url.path
             startScan()
@@ -90,7 +90,7 @@ final class DuplicateFileViewModel: ObservableObject {
         hasStarted = true
         isScanning = true
         scanStage = .walking
-        currentScanPath = "正在扫描重复文件..."
+        currentScanPath = String(localized: "正在扫描重复文件...")
         scannedFiles = 0
         wasCancelled = false
         groups = []
@@ -154,7 +154,7 @@ final class DuplicateFileViewModel: ObservableObject {
         else { return }
         if isLastKept(groupID: groupID, fileID: fileID) {
             bannerKind = .warning
-            bannerMessage = "每组重复文件至少要保留一份，请先取消勾选另一份副本再选择这一份。"
+            bannerMessage = String(localized: "每组重复文件至少要保留一份，请先取消勾选另一份副本再选择这一份。")
             return
         }
         groups[gIdx].files[fIdx].isSelected.toggle()
@@ -201,10 +201,10 @@ final class DuplicateFileViewModel: ObservableObject {
                 let message: String
                 if summary.failedPaths.isEmpty {
                     self.bannerKind = .success
-                    message = "已将 \(summary.removedCount) 个重复副本移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))"
+                    message = String(localized: "已将 \(summary.removedCount) 个重复副本移至废纸篓，共释放 \(ByteFormatter.formatBytes(summary.freedBytes))")
                 } else {
                     self.bannerKind = .warning
-                    message = "已移至废纸篓 \(summary.removedCount) 个副本，另有 \(summary.failedPaths.count) 个文件因权限受限未能移除"
+                    message = String(localized: "已移至废纸篓 \(summary.removedCount) 个副本，另有 \(summary.failedPaths.count) 个文件因权限受限未能移除")
                 }
                 self.trashUndo = TrashUndoOffer.make(items: summary.trashedItems, message: message)
                 self.bannerMessage = message
@@ -249,7 +249,7 @@ final class DuplicateFileViewModel: ObservableObject {
                 self.groupsBeforeTrash = []
                 self.trashUndo = nil
                 self.isRestoring = false
-                let banner = TrashUndoOffer.restoreBanner(result, note: "已重新列出")
+                let banner = TrashUndoOffer.restoreBanner(result, note: String(localized: "已重新列出"))
                 self.bannerKind = banner.kind
                 self.bannerMessage = banner.message
             }
@@ -267,7 +267,6 @@ struct DuplicateFileView: View {
         let df = DateFormatter()
         df.dateStyle = .short
         df.timeStyle = .short
-        df.locale = Locale(identifier: "zh_CN")
         return df
     }()
 
@@ -298,9 +297,9 @@ struct DuplicateFileView: View {
             } else if !viewModel.hasStarted {
                 ScanStartView(
                     icon: "square.on.square",
-                    title: "查找内容完全相同的文件",
-                    detail: "逐字节比对内容，只把完全相同的文件归为一组。每组至少保留一份，选中的副本会移到废纸篓，可以恢复。",
-                    folders: ["下载", "桌面", "文稿", "影片", "图片", "音乐"],
+                    title: String(localized: "查找内容完全相同的文件"),
+                    detail: String(localized: "逐字节比对内容，只把完全相同的文件归为一组。每组至少保留一份，选中的副本会移到废纸篓，可以恢复。"),
+                    folders: [String(localized: "下载"), String(localized: "桌面"), String(localized: "文稿"), String(localized: "影片"), String(localized: "图片"), String(localized: "音乐")],
                     onStart: { viewModel.startScan() },
                     onChooseFolder: { viewModel.pickCustomFolder() }
                 )
@@ -328,8 +327,8 @@ struct DuplicateFileView: View {
 
     private var topHeader: some View {
         ModuleHeaderView(
-            title: "重复文件清理",
-            subtitle: "找出内容完全相同的文件，每组至少保留一份"
+            title: String(localized: "重复文件清理"),
+            subtitle: String(localized: "找出内容完全相同的文件，每组至少保留一份")
         ) {
             Button {
                 viewModel.pickCustomFolder()
@@ -370,7 +369,7 @@ struct DuplicateFileView: View {
         VStack(spacing: 16) {
             Spacer()
             LivelyScanRadarOrb(isScanning: true, isClean: false)
-            Text(viewModel.scanStage.rawValue)
+            Text(viewModel.scanStage.title)
                 .font(.app(.headline, weight: .semibold))
             Text("已遍历 \(viewModel.scannedFiles) 个文件")
                 .font(.app(.body))
@@ -490,7 +489,7 @@ struct DuplicateFileView: View {
                 Text(group.displayName)
                     .font(.app(.callout, weight: .semibold))
                     .lineLimit(1)
-                ApplePillBadge(text: "\(group.files.count) 份", tint: .cyan)
+                ApplePillBadge(text: String(localized: "\(group.files.count) 份"), tint: .cyan)
                 Spacer()
                 Text("单份 \(ByteFormatter.formatBytes(group.fileSizeBytes)) · 可省 \(ByteFormatter.formatBytes(group.reclaimableBytes))")
                     .font(.app(.caption, weight: .medium, design: .rounded))
@@ -517,9 +516,9 @@ struct DuplicateFileView: View {
                                     .font(.app(.body, weight: .medium))
                                     .lineLimit(1)
                                 if !file.isSelected {
-                                    ApplePillBadge(text: "保留", tint: .green)
+                                    ApplePillBadge(text: String(localized: "保留"), tint: .green)
                                 } else {
-                                    ApplePillBadge(text: "移至废纸篓", tint: .red)
+                                    ApplePillBadge(text: String(localized: "移至废纸篓"), tint: .red)
                                 }
                             }
                             Text(file.directoryPath)

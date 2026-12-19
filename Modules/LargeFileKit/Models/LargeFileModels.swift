@@ -12,13 +12,13 @@ public enum LargeFileCategory: String, Sendable, CaseIterable, Hashable {
 
     public var displayName: String {
         switch self {
-        case .video: return "视频"
-        case .archive: return "压缩包"
-        case .diskImage: return "安装包 / 镜像"
-        case .audio: return "音频"
-        case .image: return "图片 / 设计稿"
-        case .document: return "文档"
-        case .other: return "其他"
+        case .video: return String(localized: "视频")
+        case .archive: return String(localized: "压缩包")
+        case .diskImage: return String(localized: "安装包 / 镜像")
+        case .audio: return String(localized: "音频")
+        case .image: return String(localized: "图片 / 设计稿")
+        case .document: return String(localized: "文档")
+        case .other: return String(localized: "其他")
         }
     }
 
