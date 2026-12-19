@@ -564,7 +564,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
 
     private func observePrivacySettingsSync() {
         DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("com.macbreeze.privacySettingsChanged"),
+            forName: PrivacyGuardSettings.changedNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in

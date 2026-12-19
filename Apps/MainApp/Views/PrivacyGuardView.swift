@@ -13,6 +13,7 @@ final class PrivacyGuardViewModel: ObservableObject {
     private let monitor = PrivacyDeviceMonitor(persistToSharedStore: true)
     private var timer: Timer?
     private var eventsObserver: NSObjectProtocol?
+    private var settingsObserver: NSObjectProtocol?
 
     func startMonitoring() {
         settings = PrivacyGuardSettings.load()
@@ -28,6 +29,21 @@ final class PrivacyGuardViewModel: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.events = self.monitor.reloadPersistedHistory()
+                }
+            }
+        }
+
+        // The menu bar popover has the same switches. Reload them when it changes one, so the
+        // checks here use the new value and the next switch flipped here does not save the old
+        // ones back over it.
+        if settingsObserver == nil {
+            settingsObserver = DistributedNotificationCenter.default().addObserver(
+                forName: PrivacyGuardSettings.changedNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.settings = PrivacyGuardSettings.load()
                 }
             }
         }
@@ -50,6 +66,10 @@ final class PrivacyGuardViewModel: ObservableObject {
             DistributedNotificationCenter.default().removeObserver(obs)
             eventsObserver = nil
         }
+        if let obs = settingsObserver {
+            DistributedNotificationCenter.default().removeObserver(obs)
+            settingsObserver = nil
+        }
     }
 
     func pollOnce() {
@@ -62,13 +82,7 @@ final class PrivacyGuardViewModel: ObservableObject {
     }
 
     func saveSettings() {
-        settings.save()
-        DistributedNotificationCenter.default().postNotificationName(
-            Notification.Name("com.macbreeze.privacySettingsChanged"),
-            object: nil,
-            userInfo: nil,
-            deliverImmediately: true
-        )
+        settings.save(broadcast: true)
     }
 
     func clearHistory() {
