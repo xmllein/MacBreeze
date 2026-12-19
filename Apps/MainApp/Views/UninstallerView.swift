@@ -839,6 +839,7 @@ struct UninstallerView: View {
                         }
                         .buttonStyle(AppleSecondaryButtonStyle())
                         .help("在访达中显示")
+                        .accessibilityLabel("在访达中显示")
                     }
                     .padding(16)
 
@@ -860,7 +861,7 @@ struct UninstallerView: View {
                                     // App bundle row (always included)
                                     HStack(spacing: 10) {
                                         // The app itself is always removed; shown checked and locked.
-                                        RemovalCheckbox(isSelected: true, isDisabled: true) {}
+                                        RemovalCheckbox(name: "\(app.name).app", isSelected: true, isDisabled: true) {}
                                         Image(nsImage: DownsampledAppIconCache.shared.icon(forFile: app.bundlePath, pointSize: 18))
                                             .resizable()
                                             .interpolation(.high)
@@ -1034,7 +1035,7 @@ struct UninstallerView: View {
     private func leftoverRow(_ item: AppLeftoverItem) -> some View {
         let isHovered = hoveredLeftoverID == item.id
         return HStack(spacing: 10) {
-            RemovalCheckbox(isSelected: item.isSelected) {
+            RemovalCheckbox(name: item.name, isSelected: item.isSelected) {
                 viewModel.toggleLeftover(id: item.id)
             }
 

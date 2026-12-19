@@ -302,7 +302,8 @@ struct ScanResultView: View {
 
         return VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Toggle("", isOn: Binding(
+                // Named after the rule for VoiceOver; the row draws the name next to it.
+                Toggle(item.rule.displayName, isOn: Binding(
                     get: { item.isSelected },
                     set: { _ in viewModel.toggleRuleSelection(id: item.id) }
                 ))

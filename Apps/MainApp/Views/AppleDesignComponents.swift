@@ -338,19 +338,23 @@ extension ModuleHeaderView where Trailing == EmptyView {
 /// The one selection control for list rows across the app: a native checkbox where checked
 /// always means "this item will be removed". Photo tiles use `PhotoSelectionBadge` instead.
 struct RemovalCheckbox: View {
+    /// The row's item (file, app, folder) as VoiceOver names the checkbox; the row draws it.
+    let name: String
     let isSelected: Bool
     var isDisabled: Bool = false
     let onToggle: () -> Void
 
     var body: some View {
-        Toggle("", isOn: Binding(
+        Toggle(name, isOn: Binding(
             get: { isSelected },
             set: { _ in onToggle() }
         ))
         .labelsHidden()
         .toggleStyle(.checkbox)
         .disabled(isDisabled)
-        .accessibilityLabel(isSelected ? "已选中，将被移除" : "未选中，将保留")
+        // VoiceOver reads "<name>, 已选中，将被移除" instead of the state alone, which did not
+        // say which row it was.
+        .accessibilityValue(isSelected ? Text("已选中，将被移除") : Text("未选中，将保留"))
     }
 }
 

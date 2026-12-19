@@ -506,7 +506,7 @@ struct DuplicateFileView: View {
                 ForEach(group.files) { file in
                     let isHovered = hoveredFileID == file.id
                     HStack(spacing: 10) {
-                        RemovalCheckbox(isSelected: file.isSelected) {
+                        RemovalCheckbox(name: file.fileName, isSelected: file.isSelected) {
                             viewModel.toggleFileSelection(groupID: group.id, fileID: file.id)
                         }
 

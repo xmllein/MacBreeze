@@ -103,7 +103,7 @@ struct RuleItemsSheet: View {
     private func entryRow(_ entry: ScannedEntry) -> some View {
         let kept = viewModel.isExcluded(path: entry.path, ruleID: result.id)
         return HStack(spacing: 10) {
-            RemovalCheckbox(isSelected: !kept, isDisabled: viewModel.isCleaning) {
+            RemovalCheckbox(name: URL(fileURLWithPath: entry.path).lastPathComponent, isSelected: !kept, isDisabled: viewModel.isCleaning) {
                 viewModel.setKept(!kept, entry: entry, ruleID: result.id)
             }
             Image(systemName: entry.isDirectory ? "folder.fill" : "doc.fill")

@@ -816,7 +816,8 @@ struct PopoverContentView: View {
                     .font(.app(.caption2, weight: .medium))
                     .foregroundColor(isLiveActive ? .red : (isOn.wrappedValue ? .green : .secondary))
                 Spacer()
-                Toggle("", isOn: isOn)
+                // Named after the card for VoiceOver; the title is drawn above.
+                Toggle(title, isOn: isOn)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.mini)
